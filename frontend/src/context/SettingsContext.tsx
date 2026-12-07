@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { AppLanguage, LANGUAGE_CODES, TRANSLATIONS } from "@/lib/i18n";
+import { useAuth } from "@/context/AuthContext";
 
 export type ThemeOption = "light" | "dark" | "system";
 
@@ -21,8 +22,8 @@ interface StoredSettings {
 }
 
 const DEFAULT_SETTINGS: StoredSettings = {
-  firstName: "Shubhay",
-  lastName: "Yadav",
+  firstName: "",
+  lastName: "",
   avatarUrl: null,
   theme: "light",
   language: "English",
@@ -35,7 +36,7 @@ const DEFAULT_SETTINGS: StoredSettings = {
   jiraProjectKey: "IFAI",
 };
 
-const STORAGE_KEY = "insightforge_settings_v1";
+const LEGACY_STORAGE_KEY = "insightforge_settings_v1";
 
 interface SettingsContextValue {
   settings: StoredSettings;
@@ -52,18 +53,31 @@ const SettingsContext = createContext<SettingsContextValue | undefined>(
 );
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState<StoredSettings>(() => {
-    if (typeof window === "undefined") return DEFAULT_SETTINGS;
+  const { user } = useAuth();
+  const storageKey = user?.uid
+    ? `insightforge_settings_v2_${user.uid}`
+    : "insightforge_settings_guest";
+
+  const [settings, setSettings] = useState<StoredSettings>(DEFAULT_SETTINGS);
+
+  // Load settings strictly scoped to the signed-in user
+  useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    try {
+      const raw = localStorage.getItem(storageKey);
       if (raw) {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+        setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(raw) });
+        return;
       }
     } catch {
       // ignore parse errors
     }
-    return DEFAULT_SETTINGS;
-  });
+    setSettings(DEFAULT_SETTINGS);
+  }, [storageKey]);
 
   // Apply theme class on <html>
   useEffect(() => {
@@ -96,7 +110,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     setSettings((prev) => {
       const next = { ...prev, ...partial };
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(storageKey, JSON.stringify(next));
       } catch {
         // ignore storage quota errors
       }

@@ -98,7 +98,7 @@ export default function Sidebar() {
     user?.displayName ||
     user?.email?.split("@")[0] ||
     "InsightForge User";
-  const displayEmail = user?.email || "shubhayyadav84@gmail.com";
+  const displayEmail = user?.email || "";
   const avatarUrl = settings.avatarUrl || user?.photoURL || null;
   const avatarInitial = displayName.charAt(0).toUpperCase();
 

@@ -36,13 +36,15 @@ function LoginContent() {
     hasUpper: /[A-Z]/.test(password),
     hasLower: /[a-z]/.test(password),
     hasNumber: /[0-9]/.test(password),
+    hasSpecial: /[^A-Za-z0-9\s]/.test(password),
   };
 
   const isPasswordStrong =
     passwordChecks.minLength &&
     passwordChecks.hasUpper &&
     passwordChecks.hasLower &&
-    passwordChecks.hasNumber;
+    passwordChecks.hasNumber &&
+    passwordChecks.hasSpecial;
 
   const formatFirebaseError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || "";
@@ -83,7 +85,7 @@ function LoginContent() {
 
     if (isSignUp && !isPasswordStrong) {
       setError(
-        "Password must be at least 8 characters with uppercase, lowercase, and a number (spaces and special characters allowed)."
+        "Password must be at least 8 characters with uppercase, lowercase, a number, and at least 1 special character (spaces allowed)."
       );
       return;
     }
@@ -264,8 +266,11 @@ function LoginContent() {
               <RuleItem ok={passwordChecks.hasUpper} label="1 uppercase (A-Z)" />
               <RuleItem ok={passwordChecks.hasLower} label="1 lowercase (a-z)" />
               <RuleItem ok={passwordChecks.hasNumber} label="1 number (0-9)" />
-              <div className="col-span-2 text-[11px] text-slate-500">
-                Spaces and special characters (e.g. !@#$) are allowed.
+              <div className="col-span-2">
+                <RuleItem
+                  ok={passwordChecks.hasSpecial}
+                  label="1 special character (!@#$...) — spaces allowed"
+                />
               </div>
             </div>
           )}
