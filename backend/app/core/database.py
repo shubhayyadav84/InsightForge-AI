@@ -93,6 +93,23 @@ async def init_db() -> None:
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+
+            CREATE TABLE IF NOT EXISTS llm_benchmarks (
+                id SERIAL PRIMARY KEY,
+                prompt_preview TEXT NOT NULL,
+                results_json TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE TABLE IF NOT EXISTS jira_exports (
+                id SERIAL PRIMARY KEY,
+                plan_id INTEGER NULL REFERENCES product_plans(id) ON DELETE SET NULL,
+                project_key VARCHAR(64) NOT NULL,
+                issue_key VARCHAR(64) NOT NULL,
+                summary TEXT NOT NULL,
+                status VARCHAR(64) NOT NULL DEFAULT 'synced',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
             """
         )
 

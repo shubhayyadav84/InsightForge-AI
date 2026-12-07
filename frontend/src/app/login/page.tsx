@@ -1,16 +1,24 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { User, Mail, Lock, Eye, EyeOff, Sparkles, Check, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, User, Mail, Lock, Eye, EyeOff, Check, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { signInWithGoogle, signInWithEmail, signUpWithEmail } = useAuth();
 
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup">(() =>
+    searchParams.get("mode") === "signup" ? "signup" : "login"
+  );
+
+  useEffect(() => {
+    setMode(searchParams.get("mode") === "signup" ? "signup" : "login");
+  }, [searchParams]);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -95,7 +103,7 @@ export default function LoginPage() {
       } else {
         await signInWithEmail(email, password);
       }
-      router.replace("/");
+      router.replace("/feedback-hub");
     } catch (err) {
       setError(formatFirebaseError(err));
     } finally {
@@ -108,7 +116,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await signInWithGoogle();
-      router.replace("/");
+      router.replace("/feedback-hub");
     } catch (err) {
       setError(formatFirebaseError(err));
     } finally {
@@ -117,48 +125,58 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#eafaf1] via-[#f4fcf7] to-[#e3f7ec] px-4 py-10">
-      <div className="w-full max-w-[440px] rounded-3xl border border-emerald-100/80 bg-white p-7 shadow-[0_20px_50px_rgba(15,23,42,0.08)] sm:p-9">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
+      <div className="w-full max-w-[420px] rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+        <div className="mb-4">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Home
+          </Link>
+        </div>
+
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center">
           <div className="mb-4 flex items-center gap-2.5">
-            <div className="relative h-10 w-10 overflow-hidden rounded-xl shadow-xs">
+            <div className="relative h-8 w-8 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
               <Image
                 src="/logo.png"
                 alt="InsightForge AI Logo"
                 fill
-                sizes="40px"
+                sizes="32px"
                 className="object-contain"
                 priority
               />
             </div>
-            <span className="text-xl font-extrabold tracking-tight text-slate-900">
-              InsightForge <span className="text-emerald-600">AI</span>
+            <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              InsightForge AI
             </span>
           </div>
 
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-            {isSignUp ? "Create Account" : "Welcome Back"}
+          <h1 className="text-xl font-medium tracking-tight text-slate-900 dark:text-slate-100">
+            {isSignUp ? "Create your account" : "Sign in to InsightForge AI"}
           </h1>
-
-          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700">
-            <Sparkles className="h-3.5 w-3.5" />
-            Customer Feedback Intelligence
-          </div>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {isSignUp
+              ? "Start analyzing customer feedback and planning features"
+              : "Access your feedback workspace and strategy reports"}
+          </p>
         </div>
 
         {/* Segmented Login / Sign Up Switcher */}
-        <div className="mt-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+        <div className="mt-6 grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setError(null);
             }}
-            className={`rounded-lg py-2 text-sm font-semibold transition ${
+            className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
               !isSignUp
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
             }`}
           >
             Login
@@ -169,10 +187,10 @@ export default function LoginPage() {
               setMode("signup");
               setError(null);
             }}
-            className={`rounded-lg py-2 text-sm font-semibold transition ${
+            className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
               isSignUp
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
             }`}
           >
             Sign Up
@@ -196,7 +214,7 @@ export default function LoginPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Full Name"
-                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
             </div>
           )}
@@ -212,7 +230,7 @@ export default function LoginPage() {
               className={`w-full rounded-xl border bg-white py-3 pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
                 email.length > 0 && !isEmailValid
                   ? "border-red-300 focus:border-red-400 focus:ring-red-100"
-                  : "border-slate-200 focus:border-emerald-500 focus:ring-emerald-100"
+                  : "border-slate-200 focus:border-blue-500 focus:ring-blue-100"
               }`}
             />
           </div>
@@ -232,7 +250,7 @@ export default function LoginPage() {
               placeholder={
                 isSignUp ? "Create Password (min 8 chars)" : "Password"
               }
-              className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-10 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+              className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-10 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
             <button
               type="button"
@@ -266,7 +284,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-[#047857] py-3 text-sm font-bold text-white shadow-xs transition hover:bg-[#065f46] disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting
               ? "Please wait..."
@@ -322,13 +340,27 @@ export default function LoginPage() {
               setMode(isSignUp ? "login" : "signup");
               setError(null);
             }}
-            className="font-bold text-emerald-700 hover:underline"
+            className="font-bold text-blue-600 hover:underline"
           >
             {isSignUp ? "Sign In" : "Sign Up"}
           </button>
         </p>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-xs text-slate-500">
+          Loading...
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   );
 }
 

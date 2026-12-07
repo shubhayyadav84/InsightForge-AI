@@ -41,6 +41,10 @@ interface SettingsContextValue {
   settings: StoredSettings;
   updateSettings: (partial: Partial<StoredSettings>) => void;
   t: (typeof TRANSLATIONS)["English"];
+  hideSidebar: boolean;
+  setHideSidebar: (hidden: boolean) => void;
+  feedbackHubResetKey: number;
+  triggerFeedbackHubReset: () => void;
 }
 
 const SettingsContext = createContext<SettingsContextValue | undefined>(
@@ -100,10 +104,25 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const [hideSidebar, setHideSidebar] = useState(false);
+  const [feedbackHubResetKey, setFeedbackHubResetKey] = useState(0);
+  const triggerFeedbackHubReset = () =>
+    setFeedbackHubResetKey((prev) => prev + 1);
+
   const t = TRANSLATIONS[settings.language] || TRANSLATIONS.English;
 
   return (
-    <SettingsContext.Provider value={{ settings, updateSettings, t }}>
+    <SettingsContext.Provider
+      value={{
+        settings,
+        updateSettings,
+        t,
+        hideSidebar,
+        setHideSidebar,
+        feedbackHubResetKey,
+        triggerFeedbackHubReset,
+      }}
+    >
       {children}
     </SettingsContext.Provider>
   );

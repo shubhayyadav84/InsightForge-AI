@@ -8,7 +8,6 @@ import {
   SlidersHorizontal,
   Palette,
   Globe,
-  Cpu,
   Trash2,
   Upload,
   Save,
@@ -25,7 +24,6 @@ import { AppLanguage } from "@/lib/i18n";
 type SettingsTab =
   | "profile"
   | "preferences"
-  | "ai"
   | "appearance"
   | "language";
 
@@ -56,12 +54,6 @@ export default function SettingsPage() {
   );
   const [autoSaveDrafts, setAutoSaveDrafts] = useState(settings.autoSaveDrafts);
   const [autoRagasCheck, setAutoRagasCheck] = useState(settings.autoRagasCheck);
-  const [primaryLlm, setPrimaryLlm] = useState(settings.primaryLlm);
-  const [enableOpenAiFallback, setEnableOpenAiFallback] = useState(
-    settings.enableOpenAiFallback
-  );
-  const [fallbackLlm, setFallbackLlm] = useState(settings.fallbackLlm);
-  const [jiraProjectKey, setJiraProjectKey] = useState(settings.jiraProjectKey);
   const [theme, setTheme] = useState<ThemeOption>(settings.theme);
   const [language, setLanguage] = useState<AppLanguage>(settings.language);
 
@@ -81,10 +73,6 @@ export default function SettingsPage() {
       rememberWorkspace,
       autoSaveDrafts,
       autoRagasCheck,
-      primaryLlm,
-      enableOpenAiFallback,
-      fallbackLlm,
-      jiraProjectKey,
       theme,
       language,
     });
@@ -98,10 +86,6 @@ export default function SettingsPage() {
     setRememberWorkspace(settings.rememberWorkspace);
     setAutoSaveDrafts(settings.autoSaveDrafts);
     setAutoRagasCheck(settings.autoRagasCheck);
-    setPrimaryLlm(settings.primaryLlm);
-    setEnableOpenAiFallback(settings.enableOpenAiFallback);
-    setFallbackLlm(settings.fallbackLlm);
-    setJiraProjectKey(settings.jiraProjectKey);
     setTheme(settings.theme);
     setLanguage(settings.language);
     setUploadError(null);
@@ -153,7 +137,6 @@ export default function SettingsPage() {
   }[] = [
     { id: "profile", label: "Profile", icon: User },
     { id: "preferences", label: "Preferences", icon: SlidersHorizontal },
-    { id: "ai", label: "AI & Integrations", icon: Cpu },
     { id: "appearance", label: "Appearance", icon: Palette },
     { id: "language", label: "Language", icon: Globe },
   ];
@@ -164,7 +147,7 @@ export default function SettingsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
           <Link
-            href="/"
+            href="/dashboard"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
             aria-label="Back to Dashboard"
           >
@@ -227,14 +210,14 @@ export default function SettingsPage() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] transition ${
                       isActive
-                        ? "bg-[#eff1fe] font-semibold text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300"
+                        ? "bg-[#eff6ff] font-semibold text-blue-600 dark:bg-blue-950/60 dark:text-blue-300"
                         : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                     }`}
                   >
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
                         isActive
-                          ? "text-indigo-600 dark:text-indigo-300"
+                          ? "text-blue-600 dark:text-blue-300"
                           : "text-slate-400"
                       }`}
                     />
@@ -299,7 +282,7 @@ export default function SettingsPage() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700"
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700"
                     >
                       <Upload className="h-3.5 w-3.5" />
                       Upload Picture
@@ -336,7 +319,7 @@ export default function SettingsPage() {
                     type="text"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
                   />
                 </div>
                 <div>
@@ -347,7 +330,7 @@ export default function SettingsPage() {
                     type="text"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
                   />
                 </div>
               </div>
@@ -423,102 +406,6 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {/* AI & INTEGRATIONS TAB */}
-          {activeTab === "ai" && (
-            <div className="space-y-6">
-              <div className="border-b border-slate-100 pb-4 dark:border-slate-800">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  AI Models & Integrations
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Configure your primary Gemini model, OpenAI fallback, database
-                  connections, and Jira export defaults.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Primary LLM (Google Gemini)
-                  </label>
-                  <select
-                    value={primaryLlm}
-                    onChange={(e) => setPrimaryLlm(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  >
-                    <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Backup LLM (OpenAI / ChatGPT)
-                  </label>
-                  <select
-                    value={fallbackLlm}
-                    onChange={(e) => setFallbackLlm(e.target.value)}
-                    disabled={!enableOpenAiFallback}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 disabled:opacity-50 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  >
-                    <option value="gpt-4o-mini">GPT-4o Mini</option>
-                    <option value="gpt-4o">GPT-4o</option>
-                  </select>
-                </div>
-              </div>
-
-              <ToggleRow
-                title="Automatic OpenAI Fallback"
-                description="Automatically switch to ChatGPT if Gemini hits rate limits or returns an API timeout during agent runs."
-                checked={enableOpenAiFallback}
-                onChange={setEnableOpenAiFallback}
-              />
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/60">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Database
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                    NeonDB (Postgres)
-                  </p>
-                  <p className="mt-0.5 text-xs text-emerald-600 dark:text-emerald-400">
-                    Ready for connection
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/60">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Vector Store
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                    Qdrant
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    RAG & Semantic Search
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/60">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Jira Project Key
-                  </label>
-                  <input
-                    type="text"
-                    value={jiraProjectKey}
-                    onChange={(e) => setJiraProjectKey(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-sm font-semibold text-slate-800 focus:border-indigo-400 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-
-              <FooterActions
-                onSave={handleSave}
-                onCancel={handleCancel}
-                saveLabel={t.saveChanges}
-                cancelLabel={t.cancel}
-              />
-            </div>
-          )}
-
           {/* APPEARANCE TAB */}
           {activeTab === "appearance" && (
             <div className="space-y-6">
@@ -543,16 +430,16 @@ export default function SettingsPage() {
                     onClick={() => handleThemeSelect("light")}
                     className={`rounded-2xl border p-3 text-left transition ${
                       theme === "light"
-                        ? "border-2 border-indigo-500 bg-white shadow-xs dark:bg-slate-800"
+                        ? "border-2 border-blue-500 bg-white shadow-xs dark:bg-slate-800"
                         : "border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50"
                     }`}
                   >
                     <div className="mb-3 flex h-16 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
                       <div className="w-1/3 border-r border-slate-100 bg-slate-100/80 p-2">
-                        <div className="h-2.5 w-2.5 rounded-sm bg-indigo-600" />
+                        <div className="h-2.5 w-2.5 rounded-sm bg-blue-600" />
                       </div>
                       <div className="flex flex-1 flex-col justify-center gap-1.5 p-2.5">
-                        <div className="h-1.5 w-3/4 rounded-full bg-indigo-500" />
+                        <div className="h-1.5 w-3/4 rounded-full bg-blue-500" />
                         <div className="h-1.5 w-1/2 rounded-full bg-slate-200" />
                       </div>
                     </div>
@@ -562,7 +449,7 @@ export default function SettingsPage() {
                         Light
                       </span>
                       {theme === "light" && (
-                        <span className="h-2 w-2 rounded-full bg-indigo-600" />
+                        <span className="h-2 w-2 rounded-full bg-blue-600" />
                       )}
                     </div>
                   </button>
@@ -573,26 +460,26 @@ export default function SettingsPage() {
                     onClick={() => handleThemeSelect("dark")}
                     className={`rounded-2xl border p-3 text-left transition ${
                       theme === "dark"
-                        ? "border-2 border-indigo-500 bg-white shadow-xs dark:bg-slate-800"
+                        ? "border-2 border-blue-500 bg-white shadow-xs dark:bg-slate-800"
                         : "border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50"
                     }`}
                   >
                     <div className="mb-3 flex h-16 overflow-hidden rounded-xl bg-slate-950">
                       <div className="w-1/3 border-r border-slate-800 bg-slate-900 p-2">
-                        <div className="h-2.5 w-2.5 rounded-sm bg-indigo-500" />
+                        <div className="h-2.5 w-2.5 rounded-sm bg-blue-500" />
                       </div>
                       <div className="flex flex-1 flex-col justify-center gap-1.5 p-2.5">
-                        <div className="h-1.5 w-3/4 rounded-full bg-indigo-400" />
+                        <div className="h-1.5 w-3/4 rounded-full bg-blue-400" />
                         <div className="h-1.5 w-1/2 rounded-full bg-slate-700" />
                       </div>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        <Moon className="h-3.5 w-3.5 text-indigo-500" />
+                        <Moon className="h-3.5 w-3.5 text-blue-500" />
                         Dark
                       </span>
                       {theme === "dark" && (
-                        <span className="h-2 w-2 rounded-full bg-indigo-600" />
+                        <span className="h-2 w-2 rounded-full bg-blue-600" />
                       )}
                     </div>
                   </button>
@@ -603,26 +490,26 @@ export default function SettingsPage() {
                     onClick={() => handleThemeSelect("system")}
                     className={`rounded-2xl border p-3 text-left transition ${
                       theme === "system"
-                        ? "border-2 border-indigo-500 bg-white shadow-xs dark:bg-slate-800"
+                        ? "border-2 border-blue-500 bg-white shadow-xs dark:bg-slate-800"
                         : "border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50"
                     }`}
                   >
                     <div className="mb-3 flex h-16 overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-700">
                       <div className="flex w-1/2 bg-white">
                         <div className="w-1/3 bg-slate-100 p-1.5">
-                          <div className="h-2 w-2 rounded-xs bg-indigo-600" />
+                          <div className="h-2 w-2 rounded-xs bg-blue-600" />
                         </div>
                         <div className="flex flex-1 flex-col justify-center gap-1 p-1.5">
-                          <div className="h-1.5 w-full rounded-full bg-indigo-500" />
+                          <div className="h-1.5 w-full rounded-full bg-blue-500" />
                           <div className="h-1.5 w-2/3 rounded-full bg-slate-200" />
                         </div>
                       </div>
                       <div className="flex w-1/2 bg-slate-950">
                         <div className="w-1/3 bg-slate-900 p-1.5">
-                          <div className="h-2 w-2 rounded-xs bg-indigo-500" />
+                          <div className="h-2 w-2 rounded-xs bg-blue-500" />
                         </div>
                         <div className="flex flex-1 flex-col justify-center gap-1 p-1.5">
-                          <div className="h-1.5 w-full rounded-full bg-indigo-400" />
+                          <div className="h-1.5 w-full rounded-full bg-blue-400" />
                           <div className="h-1.5 w-2/3 rounded-full bg-slate-700" />
                         </div>
                       </div>
@@ -633,7 +520,7 @@ export default function SettingsPage() {
                         System Default
                       </span>
                       {theme === "system" && (
-                        <span className="h-2 w-2 rounded-full bg-indigo-600" />
+                        <span className="h-2 w-2 rounded-full bg-blue-600" />
                       )}
                     </div>
                   </button>
@@ -674,7 +561,7 @@ export default function SettingsPage() {
                     updateSettings({ language: nextLang });
                     triggerSavedNotice();
                   }}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   <option value="English">English</option>
                   <option value="Hindi">Hindi (हिन्दी)</option>
@@ -757,7 +644,7 @@ function ToggleRow({
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-          checked ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-600"
+          checked ? "bg-blue-600" : "bg-slate-300 dark:bg-slate-600"
         }`}
       >
         <span
@@ -793,7 +680,7 @@ function FooterActions({
       <button
         type="button"
         onClick={onSave}
-        className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
       >
         <Save className="h-3.5 w-3.5" />
         {saveLabel}

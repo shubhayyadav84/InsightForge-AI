@@ -1,19 +1,30 @@
+import io
+import json
 import time
 from collections import defaultdict
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.database import get_pool
+from app.core.security import StrictModel, extract_pdf_text_safe, validate_upload_file
 from app.services.ingestion_service import IngestionResult, parse_feedback_with_stats
 from app.services.llm_service import analyze_feedback_batch
 from app.services.vector_service import index_chunks
 
 router = APIRouter(prefix="/api/feedback", tags=["Feedback"])
 
+_FEEDBACK_ALLOWED_EXTENSIONS = {".csv", ".json", ".txt", ".pdf"}
+_FEEDBACK_ALLOWED_MIMES = {
+    ".csv": {"text/csv", "application/csv", "text/plain", "application/vnd.ms-excel"},
+    ".json": {"application/json", "text/json", "text/plain"},
+    ".txt": {"text/plain"},
+    ".pdf": {"application/pdf", "application/x-pdf"},
+}
 
-class AnalyzeTextRequest(BaseModel):
+
+class AnalyzeTextRequest(StrictModel):
     raw_text: str
     source_name: str = "Direct Input"
-    user_email: str = "anonymous"
+    user_email: str | None = None
 
 
 def _build_trends(records_with_sentiment: list[tuple[str | None, str]]) -> dict:
@@ -158,54 +169,66 @@ async def _run_and_persist(
 
 
 @router.post("/analyze")
-async def analyze_text(payload: AnalyzeTextRequest):
+async def analyze_text(
+    payload: AnalyzeTextRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """Clean, analyze, and persist pasted/written customer feedback."""
     ingestion = parse_feedback_with_stats(payload.raw_text)
-    return await _run_and_persist(ingestion, payload.source_name, payload.user_email)
+    return await _run_and_persist(ingestion, payload.source_name, current_user.email)
 
 
 @router.post("/upload")
 async def upload_feedback_file(
     file: UploadFile = File(...),
     user_email: str = Form("anonymous"),
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ):
-    """Upload CSV, JSON, or TXT feedback file, clean, analyze, and persist to NeonDB."""
+    """Upload CSV, JSON, TXT, or PDF feedback file, clean, analyze, and persist to NeonDB."""
     raw_bytes = await file.read()
-    if len(raw_bytes) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="File exceeds 10MB limit.")
+    safe_name, ext = validate_upload_file(
+        file.filename,
+        file.content_type,
+        raw_bytes,
+        allowed_extensions=_FEEDBACK_ALLOWED_EXTENSIONS,
+        allowed_mimes=_FEEDBACK_ALLOWED_MIMES,
+        max_bytes=25 * 1024 * 1024,
+        max_pdf_pages=100,
+    )
 
-    content = raw_bytes.decode("utf-8", errors="ignore")
-    ingestion = parse_feedback_with_stats(content, filename=file.filename)
-    return await _run_and_persist(ingestion, file.filename or "Uploaded File", user_email)
+    if ext == ".pdf":
+        content = extract_pdf_text_safe(raw_bytes, max_pages=100)
+        if not content.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Could not extract readable text from the uploaded PDF.",
+            )
+    else:
+        content = raw_bytes.decode("utf-8", errors="ignore")
+
+    ingestion = parse_feedback_with_stats(content, filename=safe_name)
+    return await _run_and_persist(ingestion, safe_name, current_user.email)
 
 
 @router.get("/batches")
-async def list_batches(user_email: str | None = None):
-    """List saved feedback analysis batches from NeonDB."""
+async def list_batches(
+    user_email: str | None = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """List saved feedback analysis batches owned by the authenticated user."""
     pool = get_pool()
     async with pool.acquire() as conn:
-        if user_email:
-            rows = await conn.fetch(
-                """
-                SELECT id, source_name, user_email, total_items,
-                       positive_count, negative_count, neutral_count, model_used, created_at
-                FROM feedback_batches
-                WHERE user_email = $1
-                ORDER BY created_at DESC
-                LIMIT 20
-                """,
-                user_email,
-            )
-        else:
-            rows = await conn.fetch(
-                """
-                SELECT id, source_name, user_email, total_items,
-                       positive_count, negative_count, neutral_count, model_used, created_at
-                FROM feedback_batches
-                ORDER BY created_at DESC
-                LIMIT 20
-                """
-            )
+        rows = await conn.fetch(
+            """
+            SELECT id, source_name, user_email, total_items,
+                   positive_count, negative_count, neutral_count, model_used, created_at
+            FROM feedback_batches
+            WHERE user_email = $1
+            ORDER BY created_at DESC
+            LIMIT 20
+            """,
+            current_user.email,
+        )
 
     return [
         {
@@ -221,3 +244,84 @@ async def list_batches(user_email: str | None = None):
         }
         for r in rows
     ]
+
+
+@router.get("/batches/{batch_id}")
+async def get_batch_detail(
+    batch_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Fetch full feedback items and linked product plan for an archived batch owned by the user."""
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        batch = await conn.fetchrow(
+            """
+            SELECT id, source_name, user_email, total_items,
+                   positive_count, negative_count, neutral_count, model_used, created_at
+            FROM feedback_batches
+            WHERE id = $1 AND user_email = $2
+            """,
+            batch_id,
+            current_user.email,
+        )
+        if not batch:
+            raise HTTPException(status_code=404, detail="Batch not found.")
+
+        item_rows = await conn.fetch(
+            """
+            SELECT id, cleaned_text, sentiment, aspect, cluster_label, urgency_score
+            FROM feedback_items
+            WHERE batch_id = $1
+            ORDER BY urgency_score DESC, id ASC
+            LIMIT 100
+            """,
+            batch_id,
+        )
+
+        plan_row = await conn.fetchrow(
+            """
+            SELECT id, features_json, created_at
+            FROM product_plans
+            WHERE batch_id = $1
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            batch_id,
+        )
+
+    plan_features = []
+    if plan_row and plan_row["features_json"]:
+        try:
+            plan_features = json.loads(plan_row["features_json"])
+        except json.JSONDecodeError:
+            plan_features = []
+
+    return {
+        "id": batch["id"],
+        "source_name": batch["source_name"],
+        "user_email": batch["user_email"],
+        "total": batch["total_items"],
+        "positive": batch["positive_count"],
+        "negative": batch["negative_count"],
+        "neutral": batch["neutral_count"],
+        "model_used": batch["model_used"],
+        "created_at": batch["created_at"].isoformat(),
+        "items": [
+            {
+                "id": r["id"],
+                "text": r["cleaned_text"],
+                "sentiment": r["sentiment"],
+                "aspect": r["aspect"],
+                "cluster": r["cluster_label"],
+                "urgency_score": r["urgency_score"],
+            }
+            for r in item_rows
+        ],
+        "plan": {
+            "id": plan_row["id"],
+            "features": plan_features,
+            "created_at": plan_row["created_at"].isoformat(),
+        }
+        if plan_row
+        else None,
+    }

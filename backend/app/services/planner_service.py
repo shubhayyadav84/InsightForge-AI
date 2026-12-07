@@ -167,10 +167,10 @@ async def _requirements_writer_node(state: dict[str, Any]) -> dict[str, Any]:
     # Try LLM generation first (Gemini -> OpenAI -> Grounded deterministic)
     context_json = json.dumps(ranked, indent=2)
     prompt = (
-        "You are a Senior Product Manager AI. Convert each ranked topic below into a structured software requirement.\n"
+        "You are a Senior Product Manager AI supporting both physical and digital/software products. Convert each ranked topic below into an actionable product improvement requirement.\n"
         "Preserve the exact id ('FEAT-101', 'FEAT-102', ...), cluster, aspect, impact, effort, score, and evidence quotes.\n"
         "Return JSON matching: {features: [{id, title, cluster, aspect, impact, effort, score, description, userStory, acceptanceCriteria: [str], evidence: [str], approved: bool}]}.\n"
-        "Make userStory follow 'As a <user>, I want <capability> so that <outcome>.' and provide 2-3 specific testable acceptanceCriteria.\n\n"
+        "Make userStory follow 'As a <customer/user>, I want <improvement> so that <outcome>.' and provide 2-3 specific verifiable acceptanceCriteria.\n\n"
         f"Ranked Topics:\n{context_json}"
     )
 
@@ -235,10 +235,10 @@ async def _requirements_writer_node(state: dict[str, Any]) -> dict[str, Any]:
             "effort": t["effort"],
             "score": t["score"],
             "description": f"Addresses {t['count']} customer feedback record(s) on {t['aspect']} ({t['dominant_sentiment']} sentiment).{doc_hint}",
-            "userStory": f"As a product user interacting with {t['aspect']}, I want {t['cluster_name']} resolved and improved so that my workflow is fast and reliable.",
+            "userStory": f"As a customer using {t['aspect']}, I want {t['cluster_name']} addressed so that my overall product experience is reliable and satisfactory.",
             "acceptanceCriteria": [
-                f"Verify fix for primary feedback: \"{t['evidence'][0]}\"" if t.get("evidence") else f"Resolve {t['cluster_name']} edge cases",
-                f"Automated regression tests pass for {t['aspect']} with zero regressions",
+                f"Verify resolution for primary feedback: \"{t['evidence'][0]}\"" if t.get("evidence") else f"Resolve {t['cluster_name']} issues",
+                f"Confirm quality standards and follow-up customer satisfaction for {t['aspect']}",
             ],
             "evidence": t.get("evidence", []),
             "approved": t["impact"] == "High",

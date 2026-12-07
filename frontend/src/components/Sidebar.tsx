@@ -52,7 +52,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { settings, t } = useSettings();
+  const { settings, t, triggerFeedbackHubReset } = useSettings();
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -61,7 +61,7 @@ export default function Sidebar() {
   const navItems: NavItem[] = [
     {
       label: t.dashboard,
-      href: "/",
+      href: "/dashboard",
       icon: LayoutGrid,
       badge: t.overview,
       keywords: ["home", "welcome", "overview"],
@@ -165,60 +165,59 @@ export default function Sidebar() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t.searchPlaceholder}
-            className="w-full rounded-xl border border-slate-200/90 bg-slate-50/70 py-2.5 pl-10 pr-3 text-[13px] text-slate-700 placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:bg-slate-800"
+            placeholder="Search"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-[13px] text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none transition-colors dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:bg-slate-800"
           />
         </div>
 
         {/* Main Menu */}
         <div>
-          <p className="mb-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <p className="mb-2 px-3 text-xs font-medium text-slate-400">
             {t.mainMenu}
           </p>
 
-          <nav className="space-y-1" aria-label="Main Navigation">
+          <nav className="space-y-0.5" aria-label="Main Navigation">
             {filteredItems.length > 0 ? (
               filteredItems.map((item) => {
                 const Icon = item.icon;
                 const isActive =
-                  item.href === "/"
-                    ? pathname === "/"
+                  item.href === "/dashboard"
+                    ? pathname === "/dashboard"
                     : pathname.startsWith(item.href);
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className={`relative flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[14px] transition-all ${
+                    onClick={() => {
+                      setMobileOpen(false);
+                      if (item.href === "/feedback-hub") {
+                        triggerFeedbackHubReset();
+                      }
+                    }}
+                    className={`relative flex h-9 items-center justify-between rounded-lg px-3 text-[13px] transition-colors ${
                       isActive
-                        ? "bg-[#eff1fe] font-semibold text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300"
-                        : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        ? "bg-slate-100 font-medium text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                        : "font-normal text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200"
                     }`}
                   >
                     {isActive && (
                       <span
-                        className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-indigo-600"
+                        className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-r bg-blue-600"
                         aria-hidden="true"
                       />
                     )}
-                    <span className="flex items-center gap-3">
+                    <span className="flex items-center gap-2.5">
                       <Icon
-                        className={`h-[18px] w-[18px] shrink-0 ${
-                          isActive ? "text-indigo-600" : "text-slate-500"
+                        className={`h-4 w-4 shrink-0 ${
+                          isActive ? "text-blue-600" : "text-slate-400"
                         }`}
                       />
                       <span>{item.label}</span>
                     </span>
 
                     {item.badge && (
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          isActive
-                            ? "bg-indigo-100/90 text-indigo-600"
-                            : "bg-slate-100 text-slate-500"
-                        }`}
-                      >
+                      <span className="text-[11px] font-normal text-slate-400">
                         {item.badge}
                       </span>
                     )}

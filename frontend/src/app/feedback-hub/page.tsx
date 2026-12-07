@@ -1,15 +1,9 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   UploadCloud,
   BarChart3,
-  ArrowRight,
-  ArrowLeft,
-  Sparkles,
-  CheckCircle2,
-  Download,
-  ExternalLink,
   Sun,
   Moon,
   FileText,
@@ -20,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
+import { authFetch } from "@/lib/apiClient";
 import AnalysisDashboard, {
   AnalysisResultPayload,
 } from "@/components/AnalysisDashboard";
@@ -27,6 +22,8 @@ import PlannerAssistantWorkspace, {
   AgentTraceStep,
   PriorityFeature,
 } from "@/components/PlannerAssistantWorkspace";
+import FinalStrategyReport from "@/components/FinalStrategyReport";
+import { ReportRagEntry } from "@/lib/pdfReportGenerator";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -34,7 +31,7 @@ type HubStep = 1 | 2 | 3;
 
 export default function FeedbackHubPage() {
   const { user } = useAuth();
-  const { settings, updateSettings } = useSettings();
+  const { settings, updateSettings, feedbackHubResetKey } = useSettings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [step, setStep] = useState<HubStep>(1);
 
@@ -53,15 +50,140 @@ export default function FeedbackHubPage() {
 
   const analysisResult = inputMode === "upload" ? uploadResult : writeResult;
 
-  // Step 3 state (4-agent product planning)
+  // Step 3 state (4-agent product planning + RAG findings)
   const [planId, setPlanId] = useState<number | null>(null);
   const [plannerModel, setPlannerModel] = useState<string | null>(null);
   const [plannerRunning, setPlannerRunning] = useState(false);
   const [agentTrace, setAgentTrace] = useState<AgentTraceStep[]>([]);
-  const [features, setFeatures] = useState<PriorityFeature[]>([]);
+  const [features, setFeatures] = useState<Array<PriorityFeature & { edited?: boolean }>>([]);
+  const [ragFindings, setRagFindings] = useState<ReportRagEntry[]>([]);
 
-  // Step 4 state
-  const [savedReportNotice, setSavedReportNotice] = useState(false);
+  // Step 4 state (Final Report, Eval, LLM Benchmark)
+  const [evalRunning, setEvalRunning] = useState(false);
+  const [evalResult, setEvalResult] = useState<{
+    overall_faithfulness: number | null;
+    hallucinations_detected: number;
+    results: Array<{
+      id: string;
+      title: string;
+      faithfulness_score: number;
+      evidence_count: number;
+      status: string;
+    }>;
+  } | null>(null);
+  const [benchRunning, setBenchRunning] = useState(false);
+  const [benchResult, setBenchResult] = useState<
+    Array<{
+      provider: string;
+      model: string;
+      status: string;
+      latency_ms: number | null;
+      tokens_used: number | null;
+      response_preview: string;
+      error: string | null;
+    }>
+  >([]);
+
+  // Restore saved workspace state on mount if Remember Workspace State is enabled
+  useEffect(() => {
+    if (!settings.rememberWorkspace) {
+      try {
+        localStorage.removeItem("insightforge_workspace_state_v1");
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    try {
+      const raw = localStorage.getItem("insightforge_workspace_state_v1");
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved.step) setStep(saved.step);
+      if (saved.inputMode) setInputMode(saved.inputMode);
+      if (typeof saved.rawInput === "string") setRawInput(saved.rawInput);
+      if (saved.fileName) setFileName(saved.fileName);
+      if (saved.uploadResult) setUploadResult(saved.uploadResult);
+      if (saved.writeResult) setWriteResult(saved.writeResult);
+      if (saved.planId) setPlanId(saved.planId);
+      if (saved.plannerModel) setPlannerModel(saved.plannerModel);
+      if (Array.isArray(saved.agentTrace)) setAgentTrace(saved.agentTrace);
+      if (Array.isArray(saved.features)) setFeatures(saved.features);
+      if (Array.isArray(saved.ragFindings)) setRagFindings(saved.ragFindings);
+    } catch {
+      // ignore corrupted storage
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist workspace state whenever Remember Workspace State is enabled
+  useEffect(() => {
+    if (!settings.rememberWorkspace) {
+      try {
+        localStorage.removeItem("insightforge_workspace_state_v1");
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (!uploadResult && !writeResult && !rawInput.trim()) return;
+    try {
+      localStorage.setItem(
+        "insightforge_workspace_state_v1",
+        JSON.stringify({
+          step,
+          inputMode,
+          rawInput,
+          fileName,
+          uploadResult,
+          writeResult,
+          planId,
+          plannerModel,
+          agentTrace,
+          features,
+          ragFindings,
+        })
+      );
+    } catch {
+      // ignore storage quota
+    }
+  }, [
+    settings.rememberWorkspace,
+    step,
+    inputMode,
+    rawInput,
+    fileName,
+    uploadResult,
+    writeResult,
+    planId,
+    plannerModel,
+    agentTrace,
+    features,
+    ragFindings,
+  ]);
+
+  useEffect(() => {
+    if (feedbackHubResetKey === 0) return;
+    try {
+      localStorage.removeItem("insightforge_workspace_state_v1");
+    } catch {
+      // ignore
+    }
+    setStep(1);
+    setInputMode("upload");
+    setFileName(null);
+    setSelectedFile(null);
+    setUploadResult(null);
+    setRawInput("");
+    setWriteResult(null);
+    setAnalysisError(null);
+    setPlanId(null);
+    setPlannerModel(null);
+    setAgentTrace([]);
+    setFeatures([]);
+    setRagFindings([]);
+    setEvalResult(null);
+    setBenchResult([]);
+  }, [feedbackHubResetKey]);
 
   const processFile = (file: File) => {
     setFileName(file.name);
@@ -92,12 +214,12 @@ export default function FeedbackHubPage() {
         const form = new FormData();
         form.append("file", selectedFile);
         form.append("user_email", user?.email || "anonymous");
-        res = await fetch(`${API_URL}/api/feedback/upload`, {
+        res = await authFetch(`${API_URL}/api/feedback/upload`, {
           method: "POST",
           body: form,
         });
       } else {
-        res = await fetch(`${API_URL}/api/feedback/analyze`, {
+        res = await authFetch(`${API_URL}/api/feedback/analyze`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -138,7 +260,7 @@ export default function FeedbackHubPage() {
     setPlannerRunning(true);
 
     try {
-      const res = await fetch(`${API_URL}/api/planner/run`, {
+      const res = await authFetch(`${API_URL}/api/planner/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -192,8 +314,81 @@ export default function FeedbackHubPage() {
       f.id === id ? { ...f, approved: !f.approved } : f
     );
     setFeatures(updated);
+    setEvalResult(null);
+    if (settings.autoSaveDrafts) {
+      try {
+        localStorage.setItem(
+          "insightforge_req_drafts_v1",
+          JSON.stringify(updated)
+        );
+      } catch {
+        // ignore
+      }
+      if (planId) {
+        authFetch(`${API_URL}/api/planner/plans/${planId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ features: updated }),
+        }).catch(() => {});
+      }
+    }
+  };
+
+  const handleRunEvaluation = async () => {
+    const approved = features.filter((f) => f.approved);
+    if (approved.length === 0) return;
+    setEvalRunning(true);
+    try {
+      const res = await authFetch(`${API_URL}/api/evaluation/requirements`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          features: approved,
+          feedback_texts: (analysisResult?.items || []).map((i) => i.text),
+        }),
+      });
+      if (res.ok) setEvalResult(await res.json());
+    } finally {
+      setEvalRunning(false);
+    }
+  };
+
+  const handleRunModelComparison = async () => {
+    setBenchRunning(true);
+    try {
+      const sample = (analysisResult?.items || [])
+        .slice(0, 3)
+        .map((i) => i.text)
+        .join(" | ");
+      const res = await authFetch(`${API_URL}/api/evaluation/compare-models`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: sample
+            ? `Summarize top customer pain points in 2 sentences: ${sample}`
+            : "Summarize top customer pain points from feedback.",
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBenchResult(data.comparisons || []);
+      }
+    } finally {
+      setBenchRunning(false);
+    }
+  };
+
+  const handleUpdateFeatureText = (
+    id: string,
+    field: "title" | "userStory",
+    value: string
+  ) => {
+    const updated = features.map((f) =>
+      f.id === id ? { ...f, [field]: value, edited: true } : f
+    );
+    setFeatures(updated);
     if (planId) {
-      fetch(`${API_URL}/api/planner/plans/${planId}`, {
+      authFetch(`${API_URL}/api/planner/plans/${planId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ features: updated }),
@@ -201,36 +396,8 @@ export default function FeedbackHubPage() {
     }
   };
 
-  const handleDownloadMarkdown = () => {
-    const approved = features.filter((f) => f.approved);
-    const md = [
-      "# InsightForge AI — Product Strategy Report",
-      "",
-      `Total Feedback Analyzed: ${analysisResult?.summary.total || 0}`,
-      `Approved Requirements: ${approved.length}`,
-      "",
-      "## Approved User Stories",
-      ...approved.map(
-        (f) =>
-          `### ${f.id}: ${f.title} (Priority Score: ${f.score})\n- **Cluster:** ${f.cluster}\n- **User Story:** ${f.userStory}\n- **Acceptance Criteria:**\n${f.acceptanceCriteria
-            .map((ac) => `  - ${ac}`)
-            .join("\n")}\n`
-      ),
-    ].join("\n");
-
-    const blob = new Blob([md], { type: "text/markdown" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "insightforge-product-report.md";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const hasFileUploaded = Boolean(selectedFile);
   const hasWrittenText = rawInput.trim().length > 0;
-  const hasAnyInput = hasFileUploaded || hasWrittenText;
-  const approvedCount = features.filter((f) => f.approved).length;
   const isDark = settings.theme === "dark";
 
   const handleReset = () => {
@@ -250,82 +417,44 @@ export default function FeedbackHubPage() {
       {/* STEP 1: UPLOAD / WRITE + SAME-PAGE ANALYSIS DASHBOARD */}
       {step === 1 && (
         <div className="space-y-6">
-          {/* Hero Lavender Gradient Container */}
-          <div className="relative overflow-hidden rounded-3xl border border-indigo-100/90 bg-gradient-to-br from-[#f3f0ff] via-[#f8f7ff] to-[#eef2ff] p-6 shadow-xs dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 sm:p-8">
+          {/* Clean Upload / Write Card */}
+          <div className="rounded-xl border border-slate-200/80 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-7">
             <div className="mb-4 flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-white/90 px-3 py-1 text-[11px] font-semibold text-indigo-600 shadow-2xs dark:border-indigo-800 dark:bg-slate-800 dark:text-indigo-300">
-                <Sparkles className="h-3 w-3" />
-                Customer Insight, Powered by AI
-              </span>
-
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-white/90 px-3 py-1 text-[11px] font-semibold text-indigo-600 shadow-2xs dark:border-indigo-800 dark:bg-slate-800 dark:text-indigo-300">
-                  <Sparkles className="h-3 w-3" />
-                  Gemini Powered
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateSettings({ theme: isDark ? "light" : "dark" })
-                  }
-                  className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/80 bg-white/90 text-slate-600 shadow-2xs transition hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  aria-label="Toggle theme"
-                >
-                  {isDark ? (
-                    <Sun className="h-3.5 w-3.5 text-amber-400" />
-                  ) : (
-                    <Moon className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
-              <div className="space-y-2.5 lg:col-span-7">
-                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
-                  Upload or Write{" "}
-                  <span className="text-indigo-600 dark:text-indigo-400">
-                    Customer Feedback
-                  </span>
+              <div>
+                <h1 className="text-xl font-medium tracking-tight text-slate-900 dark:text-slate-100">
+                  Feedback Hub
                 </h1>
-                <p className="max-w-xl text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                  Upload a CSV/JSON/TXT file or write about customer feedback
-                  directly to analyze sentiment, extract product aspects, and
-                  discover valuable insights right on this page.
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                  Upload a CSV, JSON, TXT, or PDF file or write customer feedback
+                  directly to analyze sentiment, aspects, and clusters
                 </p>
               </div>
 
-              <div className="hidden items-center justify-end gap-3 lg:col-span-5 lg:flex">
-                <div className="animate-float-slow rounded-2xl border border-indigo-100 bg-white/95 p-3 shadow-md dark:border-slate-700 dark:bg-slate-800">
-                  <div className="flex items-center gap-1 text-amber-400">
-                    {"★★★★★"}
-                  </div>
-                  <div className="mt-1.5 space-y-1">
-                    <div className="h-1.5 w-24 rounded-full bg-indigo-200 dark:bg-indigo-700" />
-                    <div className="h-1.5 w-16 rounded-full bg-slate-200 dark:bg-slate-700" />
-                  </div>
-                </div>
-
-                <div className="animate-float-delayed rounded-2xl border border-indigo-100 bg-white/95 p-3 shadow-md dark:border-slate-700 dark:bg-slate-800">
-                  <div className="flex h-11 items-end gap-1.5">
-                    <div className="h-5 w-2 rounded-t bg-indigo-300" />
-                    <div className="h-8 w-2 rounded-t bg-indigo-500" />
-                    <div className="h-6 w-2 rounded-t bg-violet-400" />
-                    <div className="h-10 w-2 rounded-t bg-indigo-600" />
-                  </div>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateSettings({ theme: isDark ? "light" : "dark" })
+                }
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                aria-label="Toggle theme"
+              >
+                {isDark ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
             </div>
 
             {/* Two Clear Options: Upload File | Write Feedback + Reset */}
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-xl bg-white/80 p-1 shadow-2xs ring-1 ring-indigo-100 dark:bg-slate-800/80 dark:ring-slate-700">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
                 <button
                   type="button"
                   onClick={() => setInputMode("upload")}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${
                     inputMode === "upload"
-                      ? "bg-indigo-600 text-white shadow-xs"
+                      ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
@@ -335,9 +464,9 @@ export default function FeedbackHubPage() {
                 <button
                   type="button"
                   onClick={() => setInputMode("write")}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${
                     inputMode === "write"
-                      ? "bg-indigo-600 text-white shadow-xs"
+                      ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
@@ -352,7 +481,7 @@ export default function FeedbackHubPage() {
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-3.5 py-2 text-xs font-semibold text-slate-600 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reset
@@ -363,7 +492,7 @@ export default function FeedbackHubPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.json,.txt"
+              accept=".csv,.json,.txt,.pdf"
               onChange={handleFileChange}
               className="hidden"
             />
@@ -376,52 +505,34 @@ export default function FeedbackHubPage() {
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
-                className={`relative mt-4 rounded-2xl border-2 border-dashed bg-white/90 p-6 text-center shadow-sm transition-all dark:bg-slate-900/90 sm:p-8 ${
+                className={`mt-4 rounded-xl border border-dashed p-9 text-center transition-colors dark:bg-slate-900/50 ${
                   isDragging
-                    ? "scale-[1.01] border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30"
-                    : "border-indigo-200/90 hover:border-indigo-300 dark:border-slate-700"
+                    ? "border-blue-500 bg-blue-50/80 dark:bg-blue-950/30"
+                    : "border-blue-200/90 bg-gradient-to-b from-blue-50/50 to-white hover:border-blue-400 hover:bg-blue-50/40 dark:border-slate-700 dark:from-slate-900 dark:to-slate-900"
                 }`}
               >
-                <div className="pointer-events-none hidden sm:block">
-                  <span className="animate-float-slow absolute left-10 top-8 inline-flex items-center gap-1 rounded-lg border border-indigo-100 bg-indigo-50/90 px-2.5 py-1.5 text-[10px] font-bold text-indigo-600 shadow-xs dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-                    <FileText className="h-3 w-3" />
-                    CSV
-                  </span>
-                  <span className="animate-float-delayed absolute right-14 top-7 inline-flex items-center gap-1 rounded-lg border border-violet-100 bg-violet-50/90 px-2.5 py-1.5 text-[10px] font-bold text-violet-600 shadow-xs dark:border-violet-800 dark:bg-violet-950 dark:text-violet-300">
-                    <FileText className="h-3 w-3" />
-                    JSON
-                  </span>
-                  <span className="animate-float-slow absolute bottom-7 right-24 inline-flex items-center gap-1 rounded-lg border border-blue-100 bg-blue-50/90 px-2.5 py-1.5 text-[10px] font-bold text-blue-600 shadow-xs dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                    <FileText className="h-3 w-3" />
-                    TXT
-                  </span>
-                </div>
-
                 <div className="mx-auto flex max-w-md flex-col items-center">
-                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100/90 text-indigo-600 shadow-xs dark:bg-indigo-950 dark:text-indigo-400">
-                    <UploadCloud className="h-6 w-6" />
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-400">
+                    <UploadCloud className="h-5 w-5" />
                   </div>
 
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  <h2 className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {fileName
                       ? `Selected: ${fileName}`
-                      : "Drag & Drop Your File Here"}
+                      : "Drop your feedback file here"}
                   </h2>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Up to 10MB per dataset
+                  </p>
 
-                  <div className="my-2 flex w-36 items-center gap-2 text-[11px] text-slate-400">
-                    <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-                    <span>or</span>
-                    <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                     {!hasFileUploaded ? (
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-6 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700"
+                        className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700"
                       >
-                        <UploadCloud className="h-4 w-4" />
+                        <UploadCloud className="h-3.5 w-3.5" />
                         Choose File
                       </button>
                     ) : (
@@ -429,27 +540,42 @@ export default function FeedbackHubPage() {
                         type="button"
                         disabled={analyzing}
                         onClick={handleAnalyze}
-                        className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                        className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
                       >
                         {analyzing ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <BarChart3 className="h-4 w-4" />
+                          <BarChart3 className="h-3.5 w-3.5" />
                         )}
                         {analyzing ? "Analyzing..." : "Analyze"}
                       </button>
                     )}
                   </div>
 
-                  <p className="mt-3 text-[11px] text-slate-400">
-                    Supports: CSV, JSON, TXT • Max Size: 10MB
-                  </p>
+                  <div className="mt-4 flex items-center justify-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      CSV
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+                      <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+                      JSON
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                      TXT
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                      PDF
+                    </span>
+                  </div>
                 </div>
               </div>
             ) : (
-              <div className="mt-4 rounded-2xl border border-indigo-200/80 bg-white/95 p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900/95">
-                <label className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Write or Paste Customer Feedback
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 dark:border-slate-700 dark:bg-slate-900/50">
+                <label className="mb-2 block text-xs font-medium text-slate-700 dark:text-slate-200">
+                  Write or paste customer feedback
                 </label>
                 <textarea
                   rows={5}
@@ -458,25 +584,24 @@ export default function FeedbackHubPage() {
                     setRawInput(e.target.value);
                     if (writeResult) setWriteResult(null);
                   }}
-                  placeholder="Write customer feedback, reviews, or support complaints (one per line)..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  placeholder="Enter one feedback item per line"
+                  className="w-full rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
                 <div className="mt-3 flex items-center justify-between gap-3">
-                  <p className="text-[11px] text-slate-400">
-                    Enter one feedback item per line for sentiment, aspect, and
-                    cluster analysis.
+                  <p className="text-xs text-slate-400">
+                    One item per line for sentiment, aspect, and cluster analysis
                   </p>
                   {rawInput.trim().length > 0 && (
                     <button
                       type="button"
                       disabled={analyzing}
                       onClick={handleAnalyze}
-                      className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
                     >
                       {analyzing ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <BarChart3 className="h-4 w-4" />
+                        <BarChart3 className="h-3.5 w-3.5" />
                       )}
                       {analyzing ? "Analyzing..." : "Analyze Feedback"}
                     </button>
@@ -487,10 +612,10 @@ export default function FeedbackHubPage() {
 
             {/* Analysis Progress Indicator */}
             {analyzing && (
-              <div className="mt-4 flex items-center gap-3 rounded-2xl border border-indigo-200 bg-white/90 px-4 py-3 text-xs font-semibold text-indigo-700 shadow-2xs dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300">
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+              <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                <Loader2 className="h-4 w-4 animate-spin shrink-0 text-blue-600" />
                 <span>
-                  Running AI sentiment analysis, aspect extraction, semantic
+                  Running sentiment analysis, aspect extraction, semantic
                   clustering, and saving to NeonDB...
                 </span>
               </div>
@@ -498,12 +623,50 @@ export default function FeedbackHubPage() {
 
             {/* Error Notice */}
             {analysisError && (
-              <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300">
+              <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>{analysisError}</span>
               </div>
             )}
           </div>
+
+          {/* 3-Step Workflow Strip (shown before analysis runs) */}
+          {!analysisResult && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-xl border border-slate-200/80 border-t-2 border-t-emerald-500 bg-white p-5 dark:border-slate-800 dark:border-t-emerald-500 dark:bg-slate-900">
+                <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Step 1 · Sentiment &amp; Aspects
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Scores positive, negative, and neutral feedback across
+                  extracted product aspects and semantic clusters.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 border-t-2 border-t-blue-600 bg-white p-5 dark:border-slate-800 dark:border-t-blue-500 dark:bg-slate-900">
+                <div className="flex items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-400">
+                  <span className="h-2 w-2 rounded-full bg-blue-600" />
+                  Step 2 · 4-Agent Planner &amp; RAG
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Prioritizes fixes by impact and effort while letting you query
+                  your uploaded feedback with source citations.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 border-t-2 border-t-amber-500 bg-white p-5 dark:border-slate-800 dark:border-t-amber-500 dark:bg-slate-900">
+                <div className="flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  Step 3 · Strategy PDF Report
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Runs faithfulness validation on approved requirements and
+                  exports a multi-page PDF strategy report.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* FULL SAME-PAGE CUSTOMER INTELLIGENCE DASHBOARD */}
           {analysisResult && (
@@ -528,99 +691,39 @@ export default function FeedbackHubPage() {
           plannerRunning={plannerRunning}
           onToggleApproveFeature={toggleApproveFeature}
           onBackToAnalysis={() => setStep(1)}
-          onNextToReport={() => setStep(3)}
+          onNextToReport={() => {
+            setStep(3);
+            if (settings.autoRagasCheck && features.some((f) => f.approved)) {
+              handleRunEvaluation();
+            } else if (!features.some((f) => f.approved)) {
+              setEvalResult(null);
+            }
+          }}
+          onRagFindingsChange={setRagFindings}
         />
       )}
 
-      {/* STEP 3: FINAL REPORT */}
-      {step === 3 && (
-        <div className="space-y-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-          <div className="flex flex-col gap-3 border-b border-slate-100 pb-5 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">
-                Final Product Strategy Report
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Summary of customer feedback analytics, approved user stories,
-                and RAGAS verification metrics.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadMarkdown}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Export Markdown
-              </button>
-              <button
-                type="button"
-                onClick={() => setSavedReportNotice(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Save & Push to Jira
-              </button>
-            </div>
-          </div>
-
-          {savedReportNotice && (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <CheckCircle2 className="h-4 w-4" />
-              Report saved to History & Reports.
-            </div>
-          )}
-
-          <div className="space-y-3">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              Approved User Stories & Acceptance Criteria ({approvedCount})
-            </h3>
-            {features
-              .filter((f) => f.approved)
-              .map((feat) => (
-                <div
-                  key={feat.id}
-                  className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
-                >
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {feat.id}: {feat.title}
-                    </h4>
-                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                      Priority {feat.score}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                    {feat.userStory}
-                  </p>
-                  <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-slate-500 dark:text-slate-400">
-                    {feat.acceptanceCriteria.map((ac, i) => (
-                      <li key={i}>{ac}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-          </div>
-
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Planner & Assistant
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            >
-              Start New Analysis
-            </button>
-          </div>
-        </div>
+      {/* STEP 3: ENTERPRISE FINAL PRODUCT STRATEGY REPORT & PDF EXPORT */}
+      {step === 3 && analysisResult && (
+        <FinalStrategyReport
+          analysis={analysisResult}
+          features={features}
+          agentTrace={agentTrace}
+          plannerModel={plannerModel}
+          ragFindings={ragFindings}
+          evalResult={evalResult}
+          evalRunning={evalRunning}
+          benchResult={benchResult}
+          benchRunning={benchRunning}
+          onRunValidation={handleRunEvaluation}
+          onRunModelComparison={handleRunModelComparison}
+          onUpdateFeatureText={handleUpdateFeatureText}
+          onBackToPlanner={() => setStep(2)}
+          onStartNewAnalysis={() => {
+            handleReset();
+            setStep(1);
+          }}
+        />
       )}
     </div>
   );

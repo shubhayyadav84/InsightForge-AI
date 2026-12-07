@@ -176,42 +176,79 @@ async def search_similar_chunks(
     batch_id: int | None = None,
     top_k: int = 5,
     source_types: list[str] | None = None,
+    user_email: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Retrieve top-k semantically similar feedback & product doc chunks."""
+    """Retrieve top-k semantically similar feedback & product doc chunks scoped to the user."""
     query_vec = await embed_text(query)
     pool = get_pool()
 
     async with pool.acquire() as conn:
-        if source_types == ["product_doc"]:
-            rows = await conn.fetch(
-                """
-                SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
-                FROM knowledge_chunks
-                WHERE source_type = 'product_doc'
-                ORDER BY id DESC
-                LIMIT 300
-                """
-            )
-        elif batch_id is not None:
-            rows = await conn.fetch(
-                """
-                SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
-                FROM knowledge_chunks
-                WHERE batch_id = $1 OR source_type = 'product_doc'
-                ORDER BY id DESC
-                LIMIT 300
-                """,
-                batch_id,
-            )
+        if user_email:
+            if source_types == ["product_doc"]:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
+                    FROM knowledge_chunks
+                    WHERE source_type = 'product_doc' AND user_email = $1
+                    ORDER BY id DESC
+                    LIMIT 300
+                    """,
+                    user_email,
+                )
+            elif batch_id is not None:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
+                    FROM knowledge_chunks
+                    WHERE user_email = $1 AND (batch_id = $2 OR source_type = 'product_doc')
+                    ORDER BY id DESC
+                    LIMIT 300
+                    """,
+                    user_email,
+                    batch_id,
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
+                    FROM knowledge_chunks
+                    WHERE user_email = $1
+                    ORDER BY id DESC
+                    LIMIT 300
+                    """,
+                    user_email,
+                )
         else:
-            rows = await conn.fetch(
-                """
-                SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
-                FROM knowledge_chunks
-                ORDER BY id DESC
-                LIMIT 300
-                """
-            )
+            if source_types == ["product_doc"]:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
+                    FROM knowledge_chunks
+                    WHERE source_type = 'product_doc'
+                    ORDER BY id DESC
+                    LIMIT 300
+                    """
+                )
+            elif batch_id is not None:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
+                    FROM knowledge_chunks
+                    WHERE batch_id = $1 OR source_type = 'product_doc'
+                    ORDER BY id DESC
+                    LIMIT 300
+                    """,
+                    batch_id,
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, batch_id, source_type, source_name, aspect, sentiment, chunk_text, embedding_json
+                    FROM knowledge_chunks
+                    ORDER BY id DESC
+                    LIMIT 300
+                    """
+                )
 
     scored = []
     for r in rows:

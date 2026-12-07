@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Sparkles,
+  MessageSquare,
   Send,
   Loader2,
   ChevronDown,
   ChevronUp,
-  UploadCloud,
   Plus,
   History,
   ShieldCheck,
@@ -18,6 +17,8 @@ import {
   Bot,
 } from "lucide-react";
 import { AnalysisResultPayload } from "@/components/AnalysisDashboard";
+import { ReportRagEntry } from "@/lib/pdfReportGenerator";
+import { authFetch } from "@/lib/apiClient";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -96,6 +97,7 @@ export default function PlannerAssistantWorkspace({
   onToggleApproveFeature,
   onBackToAnalysis,
   onNextToReport,
+  onRagFindingsChange,
 }: {
   analysisResult: AnalysisResultPayload | null;
   userEmail: string;
@@ -106,14 +108,12 @@ export default function PlannerAssistantWorkspace({
   onToggleApproveFeature: (id: string) => void;
   onBackToAnalysis: () => void;
   onNextToReport: () => void;
+  onRagFindingsChange?: (findings: ReportRagEntry[]) => void;
 }) {
-  const docInputRef = useRef<HTMLInputElement | null>(null);
-
   // Overview state scoped to current batch
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
-  const [docStatus, setDocStatus] = useState<string | null>(null);
 
   // RAG Chat & Retrieved Knowledge state
   const [chatInput, setChatInput] = useState("");
@@ -136,8 +136,8 @@ export default function PlannerAssistantWorkspace({
       const batchQuery =
         analysisResult?.batch_id != null ? `?batch_id=${analysisResult.batch_id}` : "";
       const [ovRes, convRes] = await Promise.all([
-        fetch(`${API_URL}/api/rag/overview${batchQuery}`),
-        fetch(`${API_URL}/api/rag/conversations?user_email=${encodeURIComponent(userEmail)}`),
+        authFetch(`${API_URL}/api/rag/overview${batchQuery}`),
+        authFetch(`${API_URL}/api/rag/conversations?user_email=${encodeURIComponent(userEmail)}`),
       ]);
       if (ovRes.ok) setOverview(await ovRes.json());
       else setOverviewError("Failed to load Product Intelligence Overview.");
@@ -172,7 +172,7 @@ export default function PlannerAssistantWorkspace({
   const persistConversation = async (updatedMessages: RagMessage[], firstQuery: string) => {
     try {
       if (activeConvId === null) {
-        const res = await fetch(`${API_URL}/api/rag/conversations`, {
+        const res = await authFetch(`${API_URL}/api/rag/conversations`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -188,7 +188,7 @@ export default function PlannerAssistantWorkspace({
           loadOverviewAndHistory();
         }
       } else {
-        await fetch(`${API_URL}/api/rag/conversations/${activeConvId}`, {
+        await authFetch(`${API_URL}/api/rag/conversations/${activeConvId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ messages: updatedMessages }),
@@ -210,7 +210,7 @@ export default function PlannerAssistantWorkspace({
     setChatLoading(true);
 
     try {
-      const res = await fetch(`${API_URL}/api/rag/query`, {
+      const res = await authFetch(`${API_URL}/api/rag/query`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -235,6 +235,19 @@ export default function PlannerAssistantWorkspace({
       setMessages(finalMsgs);
       setRetrievedChunks(citations);
       if (evaluation) setLatestEval(evaluation);
+      if (onRagFindingsChange) {
+        const pairs: ReportRagEntry[] = [];
+        for (let i = 0; i < finalMsgs.length; i++) {
+          if (finalMsgs[i].role === "user" && finalMsgs[i + 1]?.role === "assistant") {
+            pairs.push({
+              question: finalMsgs[i].content,
+              answer: finalMsgs[i + 1].content,
+              citations: finalMsgs[i + 1].citations || [],
+            });
+          }
+        }
+        onRagFindingsChange(pairs);
+      }
       await persistConversation(finalMsgs, q);
     } catch {
       setMessages((prev) => [
@@ -248,28 +261,6 @@ export default function PlannerAssistantWorkspace({
     } finally {
       setChatLoading(false);
     }
-  };
-
-  const handleUploadDocument = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setDocStatus(`Indexing ${file.name}...`);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("user_email", userEmail);
-      const res = await fetch(`${API_URL}/api/rag/documents`, {
-        method: "POST",
-        body: form,
-      });
-      if (!res.ok) throw new Error("Upload failed");
-      const data = await res.json();
-      setDocStatus(`Indexed ${file.name} (${data.chunks_indexed} chunks)`);
-      await loadOverviewAndHistory();
-    } catch {
-      setDocStatus("Could not index document.");
-    }
-    e.target.value = "";
   };
 
   const handleNewConversation = () => {
@@ -317,8 +308,14 @@ export default function PlannerAssistantWorkspace({
           </button>
           <button
             type="button"
+            disabled={plannerRunning || features.length === 0}
+            title={
+              plannerRunning || features.length === 0
+                ? "Please wait until Product Planner finishes generating data"
+                : "Proceed to Final Report"
+            }
             onClick={onNextToReport}
-            className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700"
+            className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next: Final Report
             <ArrowRight className="h-4 w-4" />
@@ -333,7 +330,7 @@ export default function PlannerAssistantWorkspace({
           {overviewError}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <OverviewCard
             label="Uploaded Feedback"
             value={
@@ -358,11 +355,6 @@ export default function PlannerAssistantWorkspace({
                 : overview?.extracted_topics ?? analysisResult?.clusters.length ?? 0
             }
           />
-          <OverviewCard
-            label="Knowledge Base Status"
-            value={overviewLoading ? "Loading..." : overview?.kb_status ?? "Unavailable"}
-            accent="text-emerald-600 dark:text-emerald-400"
-          />
         </div>
       )}
 
@@ -372,7 +364,7 @@ export default function PlannerAssistantWorkspace({
         <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 lg:col-span-6">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
             <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
                 <Bot className="h-4 w-4" />
               </span>
               <div>
@@ -391,7 +383,7 @@ export default function PlannerAssistantWorkspace({
           </div>
 
           {plannerRunning && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300">
+            <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
               <Loader2 className="h-4 w-4 animate-spin shrink-0" />
               Running Feedback Analyst → Product Researcher → Prioritizer →
               Requirements Writer...
@@ -429,7 +421,7 @@ export default function PlannerAssistantWorkspace({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                         Score {feat.score}
                       </span>
                       <span className="text-[11px] font-medium text-slate-400">
@@ -474,35 +466,20 @@ export default function PlannerAssistantWorkspace({
           <section className="flex h-[520px] flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
-                  <Sparkles className="h-4 w-4" />
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+                  <MessageSquare className="h-4 w-4" />
                 </span>
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     RAG Product Knowledge Assistant
                   </h2>
                   <p className="text-[11px] text-slate-400">
-                    {docStatus || "Grounded in your uploaded feedback & product docs"}
+                    Grounded in your uploaded feedback data
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <input
-                  ref={docInputRef}
-                  type="file"
-                  accept=".pdf,.md,.txt"
-                  onChange={handleUploadDocument}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => docInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-                >
-                  <UploadCloud className="h-3.5 w-3.5" />
-                  + Doc
-                </button>
                 <button
                   type="button"
                   onClick={() => setShowHistoryDrawer(!showHistoryDrawer)}
@@ -536,8 +513,8 @@ export default function PlannerAssistantWorkspace({
                       onClick={() => handleLoadConversation(c)}
                       className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs transition ${
                         activeConvId === c.id
-                          ? "bg-indigo-600 text-white"
-                          : "bg-white text-slate-700 hover:bg-indigo-50 dark:bg-slate-900 dark:text-slate-200"
+                          ? "bg-blue-600 text-white"
+                          : "bg-white text-slate-700 hover:bg-blue-50 dark:bg-slate-900 dark:text-slate-200"
                       }`}
                     >
                       <span className="truncate font-medium">{c.title}</span>
@@ -553,7 +530,7 @@ export default function PlannerAssistantWorkspace({
             <div className="flex-1 space-y-3 overflow-y-auto py-3 pr-1">
               {messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">
-                  <BookOpen className="mb-2 h-7 w-7 text-indigo-400" />
+                  <BookOpen className="mb-2 h-7 w-7 text-blue-400" />
                   <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                     Ask anything about your uploaded feedback
                   </p>
@@ -570,7 +547,7 @@ export default function PlannerAssistantWorkspace({
                       key={idx}
                       className={`rounded-2xl p-3 text-xs leading-relaxed ${
                         msg.role === "user"
-                          ? "ml-8 bg-indigo-600 text-white"
+                          ? "ml-8 bg-blue-600 text-white"
                           : "mr-2 border border-slate-200/80 bg-slate-50/80 text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
                       }`}
                     >
@@ -587,7 +564,7 @@ export default function PlannerAssistantWorkspace({
                                   [idx]: !prev[idx],
                                 }))
                               }
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline dark:text-blue-400"
                             >
                               Sources & Evidence ({msg.citations.length})
                               {evOpen ? (
@@ -605,7 +582,7 @@ export default function PlannerAssistantWorkspace({
                                     className="rounded-xl border border-slate-200/80 bg-white p-2 text-[11px] dark:border-slate-700 dark:bg-slate-900"
                                   >
                                     <div className="flex flex-wrap justify-between gap-1 font-semibold">
-                                      <span className="text-indigo-600 dark:text-indigo-400">
+                                      <span className="text-blue-600 dark:text-blue-400">
                                         {cit.id} · {cit.source_name}
                                       </span>
                                       <span className="text-slate-400">
@@ -634,7 +611,7 @@ export default function PlannerAssistantWorkspace({
                   type="button"
                   disabled={chatLoading}
                   onClick={() => submitQuery(sq)}
-                  className="rounded-full border border-indigo-200/80 bg-indigo-50/70 px-2.5 py-1 text-[10.5px] font-medium text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                  className="rounded-full border border-blue-200/80 bg-blue-50/70 px-2.5 py-1 text-[10.5px] font-medium text-blue-700 transition hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
                 >
                   {sq}
                 </button>
@@ -653,12 +630,12 @@ export default function PlannerAssistantWorkspace({
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Ask a question about your feedback..."
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
               <button
                 type="submit"
                 disabled={chatLoading || !chatInput.trim()}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-50"
                 aria-label="Send question"
               >
                 {chatLoading ? (
@@ -682,13 +659,13 @@ export default function PlannerAssistantWorkspace({
                   return (
                     <div
                       key={chunk.id}
-                      className="rounded-xl border border-indigo-100/80 bg-slate-50/70 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-800/50"
+                      className="rounded-xl border border-blue-100/80 bg-slate-50/70 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-800/50"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                        <span className="font-bold text-blue-600 dark:text-blue-400">
                           {chunk.id} · {chunk.aspect}
                         </span>
-                        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                           {Math.round(chunk.score * 100)}% match
                         </span>
                       </div>
@@ -707,7 +684,7 @@ export default function PlannerAssistantWorkspace({
                             [chunk.id]: !prev[chunk.id],
                           }))
                         }
-                        className="mt-1 text-[10px] font-semibold text-indigo-600 hover:underline"
+                        className="mt-1 text-[10px] font-semibold text-blue-600 hover:underline"
                       >
                         {expanded ? "Show less" : "Expand"}
                       </button>

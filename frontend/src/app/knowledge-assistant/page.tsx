@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
-  Sparkles,
+  MessageSquare,
   Send,
   Loader2,
   UploadCloud,
@@ -15,6 +15,7 @@ import {
   Plus,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { authFetch } from "@/lib/apiClient";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -77,7 +78,7 @@ export default function KnowledgeAssistantPage() {
   const loadProductDocs = useCallback(async () => {
     setDocsLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/rag/docs-only`);
+      const res = await authFetch(`${API_URL}/api/rag/docs-only`);
       if (res.ok) setDocs(await res.json());
     } catch {
       // backend may be starting
@@ -98,7 +99,7 @@ export default function KnowledgeAssistantPage() {
       const form = new FormData();
       form.append("file", file);
       form.append("user_email", user?.email || "anonymous");
-      const res = await fetch(`${API_URL}/api/rag/documents`, {
+      const res = await authFetch(`${API_URL}/api/rag/documents`, {
         method: "POST",
         body: form,
       });
@@ -118,7 +119,7 @@ export default function KnowledgeAssistantPage() {
   const handleRemoveDoc = async (sourceName: string) => {
     setConfirmDeleteDoc(null);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${API_URL}/api/rag/sources?source_key=${encodeURIComponent(`doc:${sourceName}`)}`,
         { method: "DELETE" }
       );
@@ -142,7 +143,7 @@ export default function KnowledgeAssistantPage() {
 
     try {
       // Strictly query ONLY product_doc chunks — isolated from Feedback Hub data
-      const res = await fetch(`${API_URL}/api/rag/query`, {
+      const res = await authFetch(`${API_URL}/api/rag/query`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -208,7 +209,7 @@ export default function KnowledgeAssistantPage() {
           <button
             type="button"
             onClick={() => docInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700"
+            className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700"
           >
             <UploadCloud className="h-4 w-4" />
             Upload Product Doc (PDF/MD/TXT/CSV)
@@ -217,7 +218,7 @@ export default function KnowledgeAssistantPage() {
       </div>
 
       {uploadStatus && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
           {uploadStatus}
         </div>
       )}
@@ -229,8 +230,8 @@ export default function KnowledgeAssistantPage() {
           <section className="flex h-[540px] flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
-                  <Sparkles className="h-4 w-4" />
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+                  <MessageSquare className="h-4 w-4" />
                 </span>
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -259,7 +260,7 @@ export default function KnowledgeAssistantPage() {
             <div className="flex-1 space-y-3 overflow-y-auto py-4 pr-1">
               {messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">
-                  <BookOpen className="mb-2 h-8 w-8 text-indigo-400" />
+                  <BookOpen className="mb-2 h-8 w-8 text-blue-400" />
                   <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                     Direct Product Q&A
                   </p>
@@ -276,7 +277,7 @@ export default function KnowledgeAssistantPage() {
                       key={idx}
                       className={`rounded-2xl p-3.5 text-xs leading-relaxed ${
                         msg.role === "user"
-                          ? "ml-10 bg-indigo-600 text-white"
+                          ? "ml-10 bg-blue-600 text-white"
                           : "mr-4 border border-slate-200/80 bg-slate-50/80 text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
                       }`}
                     >
@@ -293,7 +294,7 @@ export default function KnowledgeAssistantPage() {
                                   [idx]: !prev[idx],
                                 }))
                               }
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline dark:text-blue-400"
                             >
                               Sources & Excerpts ({msg.citations.length})
                               {evOpen ? (
@@ -311,7 +312,7 @@ export default function KnowledgeAssistantPage() {
                                     className="rounded-xl border border-slate-200/80 bg-white p-2.5 text-[11px] dark:border-slate-700 dark:bg-slate-900"
                                   >
                                     <div className="flex justify-between font-semibold">
-                                      <span className="text-indigo-600 dark:text-indigo-400">
+                                      <span className="text-blue-600 dark:text-blue-400">
                                         {cit.id} · {cit.source_name}
                                       </span>
                                       <span className="text-slate-400">
@@ -340,7 +341,7 @@ export default function KnowledgeAssistantPage() {
                   type="button"
                   disabled={chatLoading}
                   onClick={() => submitQuery(sq)}
-                  className="rounded-full border border-indigo-200/80 bg-indigo-50/70 px-3 py-1 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                  className="rounded-full border border-blue-200/80 bg-blue-50/70 px-3 py-1 text-[11px] font-medium text-blue-700 transition hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
                 >
                   {sq}
                 </button>
@@ -359,12 +360,12 @@ export default function KnowledgeAssistantPage() {
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Ask a question about your product docs..."
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 focus:border-blue-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
               <button
                 type="submit"
                 disabled={chatLoading || !chatInput.trim()}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-50"
                 aria-label="Send question"
               >
                 {chatLoading ? (
@@ -433,7 +434,7 @@ export default function KnowledgeAssistantPage() {
                     className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <FileText className="h-4 w-4 shrink-0 text-indigo-600" />
+                      <FileText className="h-4 w-4 shrink-0 text-blue-600" />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-200">
                           {doc.source_name}
@@ -483,13 +484,13 @@ export default function KnowledgeAssistantPage() {
                 {retrievedChunks.map((chunk) => (
                   <div
                     key={chunk.id}
-                    className="rounded-xl border border-indigo-100/80 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-800/50"
+                    className="rounded-xl border border-blue-100/80 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-800/50"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                      <span className="font-bold text-blue-600 dark:text-blue-400">
                         {chunk.id} · {chunk.source_name}
                       </span>
-                      <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                         {Math.round(chunk.score * 100)}%
                       </span>
                     </div>

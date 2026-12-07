@@ -18,7 +18,13 @@ class Settings(BaseSettings):
     OPENAI_MODEL: str = "gpt-4o-mini"
     QDRANT_URL: str = ""
     QDRANT_COLLECTION: str = "insightforge_knowledge"
+    JIRA_BASE_URL: str = ""
+    JIRA_EMAIL: str = ""
+    JIRA_API_TOKEN: str = ""
+    JIRA_PROJECT_KEY: str = "IFAI"
     FRONTEND_URL: str = "http://localhost:3000"
+    FIREBASE_PROJECT_ID: str = ""
+    ENV: str = "development"
 
 
 @lru_cache
