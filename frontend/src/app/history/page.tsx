@@ -295,6 +295,13 @@ export default function HistoryPage() {
 
   const fetchBatches = useCallback(
     async (isRefresh = false) => {
+      if (!user?.email) {
+        setBatches([]);
+        setSelectedDetail(null);
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       try {

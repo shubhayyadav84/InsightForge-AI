@@ -84,18 +84,47 @@ export default function FeedbackHubPage() {
     }>
   >([]);
 
-  // Restore saved workspace state on mount if Remember Workspace State is enabled
+  const workspaceStorageKey = user?.uid
+    ? `insightforge_workspace_state_v2_${user.uid}`
+    : null;
+  const reqDraftsStorageKey = user?.uid
+    ? `insightforge_req_drafts_v2_${user.uid}`
+    : null;
+
+  // Reset and restore saved workspace state scoped strictly to the signed-in user
   useEffect(() => {
+    try {
+      localStorage.removeItem("insightforge_workspace_state_v1");
+      localStorage.removeItem("insightforge_req_drafts_v1");
+    } catch {
+      // ignore
+    }
+
+    setStep(1);
+    setInputMode("upload");
+    setRawInput("");
+    setFileName(null);
+    setSelectedFile(null);
+    setUploadResult(null);
+    setWriteResult(null);
+    setPlanId(null);
+    setPlannerModel(null);
+    setAgentTrace([]);
+    setFeatures([]);
+    setRagFindings([]);
+
+    if (!workspaceStorageKey) return;
+
     if (!settings.rememberWorkspace) {
       try {
-        localStorage.removeItem("insightforge_workspace_state_v1");
+        localStorage.removeItem(workspaceStorageKey);
       } catch {
         // ignore
       }
       return;
     }
     try {
-      const raw = localStorage.getItem("insightforge_workspace_state_v1");
+      const raw = localStorage.getItem(workspaceStorageKey);
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (saved.step) setStep(saved.step);
@@ -113,13 +142,14 @@ export default function FeedbackHubPage() {
       // ignore corrupted storage
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [workspaceStorageKey, settings.rememberWorkspace]);
 
-  // Persist workspace state whenever Remember Workspace State is enabled
+  // Persist workspace state per user whenever Remember Workspace State is enabled
   useEffect(() => {
+    if (!workspaceStorageKey) return;
     if (!settings.rememberWorkspace) {
       try {
-        localStorage.removeItem("insightforge_workspace_state_v1");
+        localStorage.removeItem(workspaceStorageKey);
       } catch {
         // ignore
       }
@@ -128,7 +158,7 @@ export default function FeedbackHubPage() {
     if (!uploadResult && !writeResult && !rawInput.trim()) return;
     try {
       localStorage.setItem(
-        "insightforge_workspace_state_v1",
+        workspaceStorageKey,
         JSON.stringify({
           step,
           inputMode,
@@ -147,6 +177,7 @@ export default function FeedbackHubPage() {
       // ignore storage quota
     }
   }, [
+    workspaceStorageKey,
     settings.rememberWorkspace,
     step,
     inputMode,
@@ -164,7 +195,9 @@ export default function FeedbackHubPage() {
   useEffect(() => {
     if (feedbackHubResetKey === 0) return;
     try {
-      localStorage.removeItem("insightforge_workspace_state_v1");
+      if (workspaceStorageKey) {
+        localStorage.removeItem(workspaceStorageKey);
+      }
     } catch {
       // ignore
     }
@@ -316,13 +349,15 @@ export default function FeedbackHubPage() {
     setFeatures(updated);
     setEvalResult(null);
     if (settings.autoSaveDrafts) {
-      try {
-        localStorage.setItem(
-          "insightforge_req_drafts_v1",
-          JSON.stringify(updated)
-        );
-      } catch {
-        // ignore
+      if (reqDraftsStorageKey) {
+        try {
+          localStorage.setItem(
+            reqDraftsStorageKey,
+            JSON.stringify(updated)
+          );
+        } catch {
+          // ignore
+        }
       }
       if (planId) {
         authFetch(`${API_URL}/api/planner/plans/${planId}`, {

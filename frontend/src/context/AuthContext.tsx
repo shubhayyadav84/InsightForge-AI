@@ -60,6 +60,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    try {
+      localStorage.removeItem("insightforge_workspace_state_v1");
+      localStorage.removeItem("insightforge_req_drafts_v1");
+    } catch {
+      // ignore
+    }
     await signOut(auth);
   };
 

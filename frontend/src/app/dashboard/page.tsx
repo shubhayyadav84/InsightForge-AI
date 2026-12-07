@@ -88,6 +88,13 @@ export default function DashboardPage() {
 
   const loadWorkspaceData = useCallback(
     async (isRefresh = false) => {
+      if (!user?.email) {
+        setBatches([]);
+        setDocsCount(0);
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
 
