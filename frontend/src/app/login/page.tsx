@@ -28,6 +28,14 @@ function LoginContent() {
 
   const isSignUp = mode === "signup";
 
+  // Keep the URL in sync with the visible form so a direct link always opens
+  // the right page: /login -> sign in, /login?mode=signup -> sign up.
+  const switchMode = (next: "login" | "signup") => {
+    setMode(next);
+    setError(null);
+    router.replace(next === "signup" ? "/login?mode=signup" : "/login");
+  };
+
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const isEmailValid = EMAIL_REGEX.test(email.trim());
 
@@ -163,10 +171,7 @@ function LoginContent() {
         <div className="mt-6 grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
           <button
             type="button"
-            onClick={() => {
-              setMode("login");
-              setError(null);
-            }}
+            onClick={() => switchMode("login")}
             className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
               !isSignUp
                 ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white"
@@ -177,10 +182,7 @@ function LoginContent() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setMode("signup");
-              setError(null);
-            }}
+            onClick={() => switchMode("signup")}
             className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
               isSignUp
                 ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white"
@@ -330,10 +332,7 @@ function LoginContent() {
           {isSignUp ? "Already have an account? " : "Don't have an account? "}
           <button
             type="button"
-            onClick={() => {
-              setMode(isSignUp ? "login" : "signup");
-              setError(null);
-            }}
+            onClick={() => switchMode(isSignUp ? "login" : "signup")}
             className="font-bold text-blue-600 hover:underline"
           >
             {isSignUp ? "Sign In" : "Sign Up"}

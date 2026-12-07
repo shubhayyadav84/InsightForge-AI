@@ -22,8 +22,6 @@ import {
   Play,
   Pause,
 } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
-
 const HERO_WORDS = [
   "effortlessly.",
   "with evidence.",
@@ -279,7 +277,6 @@ const FAQS = [
 ];
 
 export default function LandingPage() {
-  const { user } = useAuth();
   const demoRef = useRef<HTMLDivElement | null>(null);
 
   const [scrolled, setScrolled] = useState(false);
@@ -362,8 +359,8 @@ export default function LandingPage() {
   const currentDarkTab =
     DARK_TABS.find((t) => t.id === activeDarkTab) || DARK_TABS[0];
 
-  const getStartedHref = user ? "/feedback-hub" : "/login?mode=signup";
-  const dashboardHref = user ? "/dashboard" : "/login";
+  const getStartedHref = "/login?mode=signup";
+  const loginHref = "/login";
   const currentDemoMeta =
     DEMO_STEPS.find((s) => s.id === previewStep) || DEMO_STEPS[0];
 
@@ -428,16 +425,16 @@ export default function LandingPage() {
 
           <div className="flex items-center gap-2.5">
             <Link
-              href={dashboardHref}
+              href={loginHref}
               className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
             >
-              {user ? "Dashboard" : "Log in"}
+              Log in
             </Link>
             <Link
               href={getStartedHref}
               className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
             >
-              {user ? "Open Workspace" : "Get Started"}
+              Get Started
             </Link>
           </div>
         </nav>

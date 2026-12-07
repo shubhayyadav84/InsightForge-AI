@@ -18,10 +18,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (loading) return;
     if (!user && !isPublicPage) {
       router.replace("/login");
-    } else if (user && isLoginPage) {
-      router.replace("/feedback-hub");
     }
-  }, [user, loading, isPublicPage, isLoginPage, router]);
+  }, [user, loading, isPublicPage, router]);
 
   if (loading) {
     return (
