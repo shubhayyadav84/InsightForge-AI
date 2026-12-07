@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   User,
@@ -28,7 +29,8 @@ type SettingsTab =
   | "language";
 
 export default function SettingsPage() {
-  const { user } = useAuth();
+  const router = useRouter();
+  const { user, deleteAccount } = useAuth();
   const { settings, updateSettings, t } = useSettings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -36,15 +38,18 @@ export default function SettingsPage() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
 
   // Local draft state synced from SettingsContext
   const [firstName, setFirstName] = useState(
-    settings.firstName || user?.displayName?.split(" ")[0] || "Shubhay"
+    settings.firstName || user?.displayName?.split(" ")[0] || ""
   );
   const [lastName, setLastName] = useState(
     settings.lastName ||
       user?.displayName?.split(" ").slice(1).join(" ") ||
-      "Yadav"
+      ""
   );
   const [draftAvatar, setDraftAvatar] = useState<string | null>(
     settings.avatarUrl
@@ -57,7 +62,7 @@ export default function SettingsPage() {
   const [theme, setTheme] = useState<ThemeOption>(settings.theme);
   const [language, setLanguage] = useState<AppLanguage>(settings.language);
 
-  const email = user?.email || "shubhayyadav84@gmail.com";
+  const email = user?.email || "";
   const effectiveAvatar = draftAvatar || user?.photoURL || null;
 
   const triggerSavedNotice = () => {
@@ -594,20 +599,62 @@ export default function SettingsPage() {
               feedback analyses, and generated reports. This action cannot be
               undone.
             </p>
+            {deleteError && (
+              <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                {deleteError}
+              </div>
+            )}
+            {deleteSuccess && (
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
+                {deleteSuccess}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setShowDeleteModal(false)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                disabled={deletingAccount}
+                onClick={() => {
+                  setDeleteError(null);
+                  setShowDeleteModal(false);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => setShowDeleteModal(false)}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                disabled={deletingAccount || Boolean(deleteSuccess)}
+                onClick={async () => {
+                  setDeleteError(null);
+                  setDeletingAccount(true);
+                  try {
+                    await deleteAccount();
+                    setDeleteSuccess(
+                      "Your account has been permanently deleted. Redirecting to login..."
+                    );
+                    setTimeout(() => {
+                      setShowDeleteModal(false);
+                      router.replace("/login");
+                    }, 1200);
+                  } catch (err) {
+                    const code = (err as { code?: string })?.code || "";
+                    if (code === "auth/requires-recent-login") {
+                      setDeleteError(
+                        "For security, please log out and sign back in, then try deleting your account again."
+                      );
+                    } else {
+                      setDeleteError(
+                        (err as { message?: string })?.message ||
+                          "Failed to delete account. Please try again."
+                      );
+                    }
+                  } finally {
+                    setDeletingAccount(false);
+                  }
+                }}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
-                Confirm Delete
+                {deletingAccount ? "Deleting..." : "Confirm Delete"}
               </button>
             </div>
           </div>
