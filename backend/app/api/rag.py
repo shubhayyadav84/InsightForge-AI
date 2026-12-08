@@ -11,11 +11,12 @@ from app.services.vector_service import index_chunks
 
 router = APIRouter(prefix="/api/rag", tags=["RAG Knowledge Assistant"])
 
-_DOC_ALLOWED_EXTENSIONS = {".pdf", ".md", ".txt"}
+_DOC_ALLOWED_EXTENSIONS = {".pdf", ".md", ".txt", ".csv"}
 _DOC_ALLOWED_MIMES = {
     ".pdf": {"application/pdf", "application/x-pdf"},
     ".md": {"text/markdown", "text/plain"},
     ".txt": {"text/plain"},
+    ".csv": {"text/csv", "application/csv", "text/plain", "application/vnd.ms-excel"},
 }
 
 

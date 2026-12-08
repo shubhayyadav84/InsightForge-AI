@@ -1,4 +1,5 @@
 import asyncio
+import csv
 import io
 import logging
 import re
@@ -14,10 +15,16 @@ logger = logging.getLogger(__name__)
 
 
 def extract_document_text(raw_bytes: bytes, filename: str) -> str:
-    """Extract plain text from PDF, Markdown, or TXT product documentation."""
-    if filename.lower().endswith(".pdf"):
+    """Extract plain text from PDF, Markdown, TXT, or CSV product documentation."""
+    lower = filename.lower()
+    if lower.endswith(".pdf"):
         return extract_pdf_text_safe(raw_bytes, max_pages=100)
-    return raw_bytes.decode("utf-8", errors="ignore")
+    decoded = raw_bytes.decode("utf-8", errors="ignore")
+    if lower.endswith(".csv"):
+        rows = csv.reader(io.StringIO(decoded))
+        lines = [" | ".join(cell.strip() for cell in row if cell.strip()) for row in rows]
+        return "\n".join(line for line in lines if line)
+    return decoded
 
 
 def chunk_text(text: str, chunk_size: int = 450, overlap: int = 80) -> list[str]:

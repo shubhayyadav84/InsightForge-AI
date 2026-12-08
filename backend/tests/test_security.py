@@ -148,6 +148,25 @@ def test_invalid_and_spoofed_file_uploads_rejected():
             assert res_mime.status_code == 400
 
 
+def test_rag_csv_document_upload_allowed():
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        uid="user-1",
+        email="user1@example.com",
+    )
+    with patch("app.main.init_db", AsyncMock()), patch(
+        "app.main.close_db", AsyncMock()
+    ), patch("app.api.rag.index_product_document", AsyncMock(return_value=3)) as mock_idx:
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/rag/documents",
+                files={"file": ("product_specs.csv", b"feature,status\nSSO,GA\n", "text/csv")},
+            )
+            assert res.status_code == 200
+            assert res.json()["chunks_indexed"] == 3
+            assert mock_idx.await_args.kwargs["filename"] == "product_specs.csv"
+            assert mock_idx.await_args.kwargs["user_email"] == "user1@example.com"
+
+
 def test_mass_assignment_extra_fields_rejected_422():
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
         uid="user-1",
