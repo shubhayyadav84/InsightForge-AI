@@ -308,6 +308,28 @@ async def analyze_feedback_batch(lines: list[str]) -> tuple[dict[str, Any], str]
         except Exception as exc:
             logger.warning("Gemini failed (%s), falling back to OpenAI...", exc)
 
+    if settings.GROQ_API_KEY:
+        try:
+            groq_client = AsyncOpenAI(
+                api_key=settings.GROQ_API_KEY,
+                base_url="https://api.groq.com/openai/v1",
+                timeout=12.0,
+            )
+            resp = await groq_client.chat.completions.create(
+                model=settings.GROQ_MODEL,
+                messages=[
+                    {"role": "system", "content": system_instruction},
+                    {"role": "user", "content": user_payload},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.1,
+            )
+            data = json.loads(resp.choices[0].message.content or "{}")
+            parsed = RichAnalysisResponse.model_validate(data)
+            return _aggregate_rich_payload(lines, parsed.model_dump()), settings.GROQ_MODEL
+        except Exception as exc:
+            logger.warning("Groq fallback failed (%s), trying OpenAI...", exc)
+
     if settings.OPENAI_API_KEY:
         try:
             oai = AsyncOpenAI(api_key=settings.OPENAI_API_KEY, timeout=6.0)

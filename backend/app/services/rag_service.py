@@ -200,7 +200,36 @@ async def answer_rag_query(
             except Exception as exc:
                 logger.warning("RAG Gemini (%s) failed (%s)", model_name, exc)
 
-    # 2. Try OpenAI Fallback
+    # 2. Try Groq Fast Fallback (OpenAI-compatible)
+    if settings.GROQ_API_KEY:
+        try:
+            groq_client = AsyncOpenAI(
+                api_key=settings.GROQ_API_KEY,
+                base_url="https://api.groq.com/openai/v1",
+                timeout=15.0,
+            )
+            resp = await groq_client.chat.completions.create(
+                model=settings.GROQ_MODEL,
+                messages=[
+                    {"role": "system", "content": system_instruction},
+                    {"role": "user", "content": user_payload},
+                ],
+                temperature=0.2,
+            )
+            ans = (resp.choices[0].message.content or "").strip()
+            if ans:
+                elapsed = round((time.perf_counter() - started) * 1000)
+                tokens = resp.usage.total_tokens if resp.usage else None
+                return {
+                    "answer": ans,
+                    "model_used": settings.GROQ_MODEL,
+                    "citations": citations,
+                    "evaluation": _compute_eval_metrics(ans, citations, elapsed, settings.GROQ_MODEL, tokens),
+                }
+        except Exception as exc:
+            logger.warning("RAG Groq fallback failed (%s), trying OpenAI...", exc)
+
+    # 3. Try OpenAI Fallback
     if settings.OPENAI_API_KEY:
         try:
             oai = AsyncOpenAI(api_key=settings.OPENAI_API_KEY, timeout=12.0)

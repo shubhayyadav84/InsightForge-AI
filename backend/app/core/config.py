@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
     QDRANT_URL: str = ""
     QDRANT_COLLECTION: str = "insightforge_knowledge"
     JIRA_BASE_URL: str = ""
