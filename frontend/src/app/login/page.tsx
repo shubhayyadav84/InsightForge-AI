@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, User, Mail, Lock, Eye, EyeOff, Check, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { auth } from "@/lib/firebase";
 
 function LoginContent() {
   const router = useRouter();
@@ -105,6 +106,15 @@ function LoginContent() {
       } else {
         await signInWithEmail(email, password);
       }
+      const uid = auth.currentUser?.uid;
+      if (uid) {
+        try {
+          localStorage.removeItem(`insightforge_workspace_state_v2_${uid}`);
+          localStorage.removeItem(`insightforge_req_drafts_v2_${uid}`);
+        } catch {
+          // ignore
+        }
+      }
       router.replace("/feedback-hub");
     } catch (err) {
       setError(formatFirebaseError(err));
@@ -118,6 +128,15 @@ function LoginContent() {
     setSubmitting(true);
     try {
       await signInWithGoogle();
+      const uid = auth.currentUser?.uid;
+      if (uid) {
+        try {
+          localStorage.removeItem(`insightforge_workspace_state_v2_${uid}`);
+          localStorage.removeItem(`insightforge_req_drafts_v2_${uid}`);
+        } catch {
+          // ignore
+        }
+      }
       router.replace("/feedback-hub");
     } catch (err) {
       setError(formatFirebaseError(err));

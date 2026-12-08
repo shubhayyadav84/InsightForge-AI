@@ -67,7 +67,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    const uid = auth.currentUser?.uid;
     try {
+      if (uid) {
+        localStorage.removeItem(`insightforge_workspace_state_v2_${uid}`);
+        localStorage.removeItem(`insightforge_req_drafts_v2_${uid}`);
+      }
       localStorage.removeItem("insightforge_workspace_state_v1");
       localStorage.removeItem("insightforge_req_drafts_v1");
     } catch {
