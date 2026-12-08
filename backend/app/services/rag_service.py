@@ -165,16 +165,18 @@ async def answer_rag_query(
         f"{wrap_untrusted_text('user_question', query)}"
     )
 
-    # 1. Try Gemini Primary (with automatic fallback to gemini-3.5-flash-lite if custom model ID fails)
+    # 1. Try Gemini Primary (prefer gemini-3.5-flash-lite over retired/exhausted model IDs)
     if settings.GEMINI_API_KEY:
-        candidate_models = [settings.GEMINI_MODEL]
-        if settings.GEMINI_MODEL != "gemini-3.5-flash-lite":
-            candidate_models.append("gemini-3.5-flash-lite")
+        configured = (settings.GEMINI_MODEL or "").strip()
+        if configured in ("", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"):
+            candidate_models = ["gemini-3.5-flash-lite"]
+        else:
+            candidate_models = [configured, "gemini-3.5-flash-lite"]
         for model_name in candidate_models:
             try:
                 client = genai.Client(
                     api_key=settings.GEMINI_API_KEY,
-                    http_options=genai.types.HttpOptions(timeout=15000),
+                    http_options=genai.types.HttpOptions(timeout=30000),
                 )
                 resp = await client.aio.models.generate_content(
                     model=model_name,
@@ -223,17 +225,39 @@ async def answer_rag_query(
         except Exception as exc:
             logger.warning("RAG OpenAI fallback failed (%s), using grounded summary.", exc)
 
-    # 3. Grounded Extractive Fallback
+    # 3. Grounded Extractive Fallback (clean, human-readable summary)
     elapsed = round((time.perf_counter() - started) * 1000)
-    top_lines = "\n".join(
-        f"- [{c['id']}] ({c['aspect']}, {c['sentiment']}): \"{c['text']}\""
-        for c in citations[:3]
-    )
-    ans = (
-        f"Retrieved Facts from Knowledge Base:\n{top_lines}\n\n"
-        f"AI Interpretation: Based on the {len(citations)} retrieved record(s), "
-        f"the primary focus relates to {citations[0]['aspect']}."
-    )
+    combined_text = " ".join(c["text"] for c in citations)
+    pos_hits = len(re.findall(r"\bpositive\b", combined_text, flags=re.IGNORECASE))
+    neg_hits = len(re.findall(r"\bnegative\b", combined_text, flags=re.IGNORECASE))
+    neu_hits = len(re.findall(r"\bneutral\b", combined_text, flags=re.IGNORECASE))
+
+    cleaned_excerpts = []
+    for c in citations[:3]:
+        snippet = " ".join(c["text"].split())
+        if len(snippet) > 180:
+            snippet = snippet[:177].rsplit(" ", 1)[0] + "..."
+        cleaned_excerpts.append(f"- [{c['id']}] ({c['source_name']}): \"{snippet}\"")
+    top_lines = "\n".join(cleaned_excerpts)
+
+    q_lower = query.lower()
+    if any(w in q_lower for w in ("sentiment", "positive", "negative", "neutral")) and (pos_hits + neg_hits + neu_hits) > 0:
+        dominant = max(
+            [("Positive", pos_hits), ("Negative", neg_hits), ("Neutral", neu_hits)],
+            key=lambda x: x[1],
+        )[0]
+        summary_line = (
+            f"Summary: Across the {len(citations)} retrieved excerpts, sentiment counts are "
+            f"Positive ({pos_hits}), Negative ({neg_hits}), and Neutral ({neu_hits}), "
+            f"with {dominant} appearing most frequently."
+        )
+    else:
+        summary_line = (
+            f"Summary: Based on the {len(citations)} most relevant excerpts from "
+            f"{citations[0]['source_name']}, the closest matching topics relate to {citations[0]['aspect']}."
+        )
+
+    ans = f"{summary_line}\n\nSupporting Excerpts:\n{top_lines}"
     return {
         "answer": ans,
         "model_used": "extractive-rag",
