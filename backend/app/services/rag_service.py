@@ -163,34 +163,38 @@ async def answer_rag_query(
         f"{wrap_untrusted_text('user_question', query)}"
     )
 
-    # 1. Try Gemini Primary
+    # 1. Try Gemini Primary (with automatic fallback to gemini-2.5-flash if custom model ID fails)
     if settings.GEMINI_API_KEY:
-        try:
-            client = genai.Client(
-                api_key=settings.GEMINI_API_KEY,
-                http_options=genai.types.HttpOptions(timeout=12000),
-            )
-            resp = await client.aio.models.generate_content(
-                model=settings.GEMINI_MODEL,
-                contents=user_payload,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    temperature=0.2,
-                ),
-            )
-            if resp.text:
-                elapsed = round((time.perf_counter() - started) * 1000)
-                usage = getattr(resp, "usage_metadata", None)
-                tokens = getattr(usage, "total_token_count", None) if usage else None
-                ans = resp.text.strip()
-                return {
-                    "answer": ans,
-                    "model_used": settings.GEMINI_MODEL,
-                    "citations": citations,
-                    "evaluation": _compute_eval_metrics(ans, citations, elapsed, settings.GEMINI_MODEL, tokens),
-                }
-        except Exception as exc:
-            logger.warning("RAG Gemini failed (%s), falling back to OpenAI...", exc)
+        candidate_models = [settings.GEMINI_MODEL]
+        if settings.GEMINI_MODEL != "gemini-2.5-flash":
+            candidate_models.append("gemini-2.5-flash")
+        for model_name in candidate_models:
+            try:
+                client = genai.Client(
+                    api_key=settings.GEMINI_API_KEY,
+                    http_options=genai.types.HttpOptions(timeout=15000),
+                )
+                resp = await client.aio.models.generate_content(
+                    model=model_name,
+                    contents=user_payload,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.2,
+                    ),
+                )
+                if resp.text:
+                    elapsed = round((time.perf_counter() - started) * 1000)
+                    usage = getattr(resp, "usage_metadata", None)
+                    tokens = getattr(usage, "total_token_count", None) if usage else None
+                    ans = resp.text.strip()
+                    return {
+                        "answer": ans,
+                        "model_used": model_name,
+                        "citations": citations,
+                        "evaluation": _compute_eval_metrics(ans, citations, elapsed, model_name, tokens),
+                    }
+            except Exception as exc:
+                logger.warning("RAG Gemini (%s) failed (%s)", model_name, exc)
 
     # 2. Try OpenAI Fallback
     if settings.OPENAI_API_KEY:
