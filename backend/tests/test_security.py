@@ -221,3 +221,58 @@ def test_wrap_untrusted_text_neutralizes_delimiter_breakout():
     assert wrapped.startswith("<feedback_lines>\n")
     assert wrapped.endswith("\n</feedback_lines>")
     assert wrapped.count("</feedback_lines>") == 1
+
+
+def test_langgraph_agentic_planner_runs_with_self_critique_loop():
+    import asyncio
+    from app.services.planner_service import build_planner_graph
+
+    call_count = 0
+
+    async def fake_search_chunks(**kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return []
+        return [
+            {
+                "id": "FB-1",
+                "source_type": "feedback",
+                "source_name": "app.csv",
+                "aspect": "Checkout",
+                "sentiment": "negative",
+                "text": "Checkout times out on Safari.",
+                "score": 0.91,
+            }
+        ]
+
+    mock_settings = MagicMock(GEMINI_API_KEY="", GROQ_API_KEY="", OPENAI_API_KEY="")
+
+    with patch("app.services.planner_service.search_similar_chunks", side_effect=fake_search_chunks), patch(
+        "app.services.planner_service.get_settings", return_value=mock_settings
+    ):
+        graph = build_planner_graph()
+        state = asyncio.run(
+            graph.ainvoke({
+                "clusters": [
+                    {
+                        "cluster_name": "Checkout Latency",
+                        "count": 3,
+                        "dominant_sentiment": "negative",
+                        "priority": "High",
+                        "items": [],
+                    }
+                ],
+                "total_feedback": 3,
+                "batch_id": 10,
+                "user_email": "user@example.com",
+                "iteration": 0,
+                "agent_trace": [],
+            })
+        )
+
+    agents_run = [step["agent"] for step in state["agent_trace"]]
+    assert "Feedback Analyst" in agents_run
+    assert agents_run.count("Product Researcher") == 2
+    assert agents_run.count("Quality Critic") == 2
+    assert state["features"][0]["evidence"] == ["Checkout times out on Safari."]
